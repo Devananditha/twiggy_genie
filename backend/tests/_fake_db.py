@@ -19,7 +19,10 @@ from sqlalchemy.sql.elements import (
 )
 
 from app.models import (
+    ApiToken,
     CartItem,
+    ChatMessage,
+    ChatSession,
     Dish,
     GuardrailAuditLog,
     IdempotencyKey,
@@ -57,6 +60,7 @@ class _FakeResult:
 @dataclass
 class InMemoryStore:
     users: dict[UUID, User] = field(default_factory=dict)
+    api_tokens: dict[str, ApiToken] = field(default_factory=dict)
     restaurants: dict[str, Restaurant] = field(default_factory=dict)
     dishes: dict[str, Dish] = field(default_factory=dict)
     cart_items: dict[tuple[UUID, str], CartItem] = field(default_factory=dict)
@@ -64,6 +68,8 @@ class InMemoryStore:
     confirmations: dict[str, OrderConfirmation] = field(default_factory=dict)
     orders: dict[str, Order] = field(default_factory=dict)
     order_items: list[OrderItem] = field(default_factory=list)
+    chat_sessions: dict[UUID, ChatSession] = field(default_factory=dict)
+    chat_messages: list[ChatMessage] = field(default_factory=list)
     audit_logs: list[GuardrailAuditLog] = field(default_factory=list)
     user_locks: dict[UUID, asyncio.Lock] = field(default_factory=dict)
 
@@ -221,6 +227,8 @@ class InMemoryAsyncSession:
             if obj.id is None:
                 obj.id = uuid4()
             self.store.users[obj.id] = obj
+        elif isinstance(obj, ApiToken):
+            self.store.api_tokens[obj.token_hash] = obj
         elif isinstance(obj, CartItem):
             self.store.cart_items[(obj.user_id, obj.dish_id)] = obj
         elif isinstance(obj, IdempotencyKey):
@@ -231,6 +239,13 @@ class InMemoryAsyncSession:
             self.store.orders[obj.id] = obj
         elif isinstance(obj, OrderItem):
             self.store.order_items.append(obj)
+        elif isinstance(obj, ChatSession):
+            if obj.id is None:
+                obj.id = uuid4()
+            self.store.chat_sessions[obj.id] = obj
+        elif isinstance(obj, ChatMessage):
+            obj.id = len(self.store.chat_messages) + 1
+            self.store.chat_messages.append(obj)
         elif isinstance(obj, GuardrailAuditLog):
             obj.id = len(self.store.audit_logs) + 1
             self.store.audit_logs.append(obj)
@@ -249,6 +264,8 @@ class InMemoryAsyncSession:
     def _table_rows(self, table_name: str) -> list[Any]:
         if table_name == "users":
             return list(self.store.users.values())
+        if table_name == "api_tokens":
+            return list(self.store.api_tokens.values())
         if table_name == "restaurants":
             return list(self.store.restaurants.values())
         if table_name == "dishes":
@@ -263,6 +280,10 @@ class InMemoryAsyncSession:
             return list(self.store.orders.values())
         if table_name == "order_items":
             return list(self.store.order_items)
+        if table_name == "chat_sessions":
+            return list(self.store.chat_sessions.values())
+        if table_name == "chat_messages":
+            return list(self.store.chat_messages)
         if table_name == "guardrail_audit_logs":
             return list(self.store.audit_logs)
         return []
@@ -272,6 +293,11 @@ class InMemoryAsyncSession:
         primary = tables[0]
         for obj in self._table_rows(primary):
             obj_map = {primary: obj}
+            if "users" in tables and primary == "api_tokens":
+                u = self.store.users.get(obj.user_id)
+                if u is None:
+                    continue
+                obj_map["users"] = u
             if "dishes" in tables and primary == "cart_items":
                 d = self.store.dishes.get(obj.dish_id)
                 if d is None:
@@ -316,10 +342,13 @@ class InMemoryAsyncSession:
                     tname = expr.table.name
                     if tname not in tables:
                         tables.append(tname)
-            # Re-order so cart_items or dishes is primary when joined.
+            # Re-order so cart_items, api_tokens, or dishes is primary when joined.
             if "cart_items" in tables:
                 tables.remove("cart_items")
                 tables.insert(0, "cart_items")
+            elif "api_tokens" in tables and "users" in tables:
+                tables.remove("api_tokens")
+                tables.insert(0, "api_tokens")
             elif "dishes" in tables and "restaurants" in tables:
                 tables.remove("dishes")
                 tables.insert(0, "dishes")

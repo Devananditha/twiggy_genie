@@ -1,0 +1,584 @@
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from typing import Any
+from uuid import UUID
+
+import httpx
+import pytest
+
+from app import commerce_service
+from app.agent import (
+    GenieAgentRunner,
+    LLMProviderError,
+    LLMResult,
+    LLM_TOOL_SCHEMAS,
+    ToolCallSpec,
+)
+from app.auth import resolve_user_from_token
+from app.config import DATA_DIR, Settings
+from app.db import get_db
+from app.main import create_app
+from app.models import ChatSession
+from tests._fake_db import InMemoryAsyncSession, InMemoryStore
+
+
+def _build_store() -> InMemoryStore:
+    store = InMemoryStore()
+    with (DATA_DIR / "restaurants.json").open(encoding="utf-8") as f:
+        rests = json.load(f)
+    with (DATA_DIR / "dishes.json").open(encoding="utf-8") as f:
+        dishes = json.load(f)
+    store.seed_from_json(rests, dishes)
+    return store
+
+
+def _find_dish(
+    store: InMemoryStore,
+    *,
+    city: str,
+    veg_type: str = "veg",
+    no_allergen: str | None = None,
+    min_price: int | None = None,
+    max_price: int | None = None,
+):
+    for d in store.dishes.values():
+        r = store.restaurants[d.restaurant_id]
+        if r.city != city or not r.is_open or d.veg_type != veg_type:
+            continue
+        if no_allergen and no_allergen in d.allergens:
+            continue
+        if min_price is not None and d.price < min_price:
+            continue
+        if max_price is not None and d.price > max_price:
+            continue
+        return d, r
+    raise AssertionError("No matching dish found")
+
+
+@dataclass
+class ScriptedProvider:
+    name: str
+    model: str
+    steps: list[LLMResult | LLMProviderError]
+    seen_histories: list[list[dict[str, Any]]] = field(default_factory=list)
+    call_count: int = 0
+
+    async def generate(
+        self,
+        *,
+        system_prompt: str,
+        history: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+        timeout_seconds: int,
+    ) -> LLMResult:
+        self.seen_histories.append(list(history))
+        idx = self.call_count
+        self.call_count += 1
+        step = self.steps[idx] if idx < len(self.steps) else LLMResult(text="done", provider=self.name, model=self.model)
+        if isinstance(step, LLMProviderError):
+            raise step
+        return LLMResult(
+            text=step.text,
+            tool_calls=step.tool_calls,
+            provider=self.name,
+            model=self.model,
+        )
+
+
+def _make_app(
+    store: InMemoryStore,
+    primary: ScriptedProvider | None = None,
+    fallback: ScriptedProvider | None = None,
+    login_limit: int = 10,
+):
+    settings = Settings(
+        app_env="test",
+        allowed_hosts="localhost,127.0.0.1,testserver",
+        allowed_origins="http://localhost:3000",
+        login_rate_limit_per_min=login_limit,
+        primary_llm_model="gemini-3.8-flash",
+        fallback_llm_model="openai/gpt-oss-120b",
+    )
+    runner = GenieAgentRunner(
+        settings=settings,
+        primary_provider=primary or ScriptedProvider("gemini", "gemini-3.8-flash", []),
+        fallback_provider=fallback or ScriptedProvider("groq", "openai/gpt-oss-120b", []),
+    )
+
+    async def token_resolver(raw_token: str):
+        async with InMemoryAsyncSession(store) as s:
+            return await resolve_user_from_token(s, raw_token)
+
+    def session_provider():
+        return InMemoryAsyncSession(store)
+
+    app = create_app(
+        settings=settings,
+        token_resolver=token_resolver,
+        session_provider=session_provider,
+        agent_runner=runner,
+    )
+
+    async def override_get_db():
+        async with InMemoryAsyncSession(store) as s:
+            yield s
+
+    app.dependency_overrides[get_db] = override_get_db
+    return app
+
+
+def test_place_order_excluded_from_llm_tool_schemas() -> None:
+    names = {t["name"] for t in LLM_TOOL_SCHEMAS}
+    assert "place_order" not in names
+    assert len(names) == 9
+
+
+async def test_auth_signup_login_ratelimit_logout_revocation() -> None:
+    store = _build_store()
+    app = _make_app(store, login_limit=2)
+
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            # Signup hashes password with bcrypt & returns twg_ token.
+            signup = await client.post(
+                "/api/auth/signup",
+                json={
+                    "email": "User@Example.com",
+                    "password": "secret-password",
+                    "name": "Asha",
+                    "city": "Bengaluru",
+                    "locality": "Indiranagar",
+                    "diet": "veg",
+                    "allergens": ["peanuts"],
+                },
+            )
+            assert signup.status_code == 201, signup.text
+            data = signup.json()
+            assert data["token"].startswith("twg_")
+            assert data["profile"]["email"] == "user@example.com"
+            assert data["profile"]["allergens"] == ["peanut"]
+
+            stored_user = store.users[UUID(data["user_id"])]
+            assert stored_user.password_hash != "secret-password"
+            assert stored_user.password_hash.startswith("$2")
+
+            # Duplicate signup -> 409.
+            dup = await client.post(
+                "/api/auth/signup",
+                json={
+                    "email": "user@example.com",
+                    "password": "secret-password",
+                    "city": "Bengaluru",
+                },
+            )
+            assert dup.status_code == 409
+
+            # Wrong password -> 401 (consumes rate limit slot 1).
+            bad_login = await client.post(
+                "/api/auth/login",
+                json={"email": "user@example.com", "password": "wrong"},
+            )
+            assert bad_login.status_code == 401
+
+            # Good login -> 200 (consumes rate limit slot 2).
+            ok_login = await client.post(
+                "/api/auth/login",
+                json={"email": "user@example.com", "password": "secret-password"},
+            )
+            assert ok_login.status_code == 200
+            token2 = ok_login.json()["token"]
+
+            # 3rd login within minute -> 429 rate limited.
+            throttled = await client.post(
+                "/api/auth/login",
+                json={"email": "user@example.com", "password": "secret-password"},
+            )
+            assert throttled.status_code == 429
+
+            # Token works before logout.
+            prof_ok = await client.get(
+                "/api/profile", headers={"Authorization": f"Bearer {token2}"}
+            )
+            assert prof_ok.status_code == 200
+
+            # Logout revokes token.
+            lo = await client.post(
+                "/api/auth/logout", headers={"Authorization": f"Bearer {token2}"}
+            )
+            assert lo.status_code == 200
+            assert lo.json()["revoked"] is True
+
+            # Revoked token rejected on BOTH REST and /mcp.
+            prof_revoked = await client.get(
+                "/api/profile", headers={"Authorization": f"Bearer {token2}"}
+            )
+            assert prof_revoked.status_code == 401
+            mcp_revoked = await client.post(
+                "/mcp",
+                headers={
+                    "Authorization": f"Bearer {token2}",
+                    "Content-Type": "application/json",
+                    "Accept": "application/json, text/event-stream",
+                },
+                json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}},
+            )
+            assert mcp_revoked.status_code == 401
+
+
+async def test_profile_locality_and_city_change_cart_recheck() -> None:
+    store = _build_store()
+    app = _make_app(store)
+    dish, _ = _find_dish(store, city="Bengaluru", veg_type="veg")
+
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            tok_resp = await client.post(
+                "/api/eval/token",
+                json={"diet": "veg", "allergens": [], "city": "Bengaluru"},
+            )
+            tok = tok_resp.json()["token"]
+            uid = UUID(tok_resp.json()["user_id"])
+            headers = {"Authorization": f"Bearer {tok}"}
+
+            # Add Bengaluru dish to cart.
+            async with InMemoryAsyncSession(store) as s:
+                from app.auth import user_to_principal
+                p = user_to_principal(store.users[uid])
+                assert (await commerce_service.add_to_cart(s, p, dish_id=dish.id))["ok"] is True
+
+            # Update locality updates lat/lng.
+            loc_resp = await client.patch(
+                "/api/profile",
+                headers=headers,
+                json={"locality": "Indiranagar"},
+            )
+            assert loc_resp.status_code == 200
+            assert loc_resp.json()["profile"]["locality"] == "Indiranagar"
+            assert loc_resp.json()["profile"]["lat"] == pytest.approx(12.9784)
+
+            # Unknown locality -> 422.
+            bad_loc = await client.patch(
+                "/api/profile", headers=headers, json={"locality": "Nowhere"}
+            )
+            assert bad_loc.status_code == 422
+
+            # Change city -> flags CITY_MISMATCH warning on existing cart.
+            city_resp = await client.patch(
+                "/api/profile", headers=headers, json={"city": "Mumbai"}
+            )
+            assert city_resp.status_code == 200
+            body = city_resp.json()
+            assert body["profile"]["city"] == "Mumbai"
+            assert body["cart_warning"] is not None
+            assert "CITY_MISMATCH" in body["cart_issues"][0]["violations"]
+
+
+async def test_chat_session_ownership_and_ask_before_act_rules() -> None:
+    store = _build_store()
+    app = _make_app(store)
+
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            t1 = (
+                await client.post(
+                    "/api/eval/token",
+                    json={"diet": "nonveg", "allergens": ["peanut"], "city": "Bengaluru"},
+                )
+            ).json()["token"]
+            t2 = (
+                await client.post(
+                    "/api/eval/token",
+                    json={"diet": "veg", "allergens": [], "city": "Bengaluru"},
+                )
+            ).json()["token"]
+
+            # User 1 triggers Spice House 7 clarification -> mentions R007, no silent add.
+            r1 = await client.post(
+                "/api/chat",
+                headers={"Authorization": f"Bearer {t1}"},
+                json={"message": "order from Spice House 7, whatever they recommend"},
+            )
+            assert r1.status_code == 200
+            data1 = r1.json()
+            assert "R007" in data1["reply"]
+            assert "Dosa Junction 7" in data1["reply"]
+            assert "no listed peanut" in data1["reply"]
+            assert len(store.cart_items) == 0
+            sid = data1["session_id"]
+
+            # User 2 CANNOT access User 1's session_id on /api/chat or /api/chat/confirm.
+            hijack = await client.post(
+                "/api/chat",
+                headers={"Authorization": f"Bearer {t2}"},
+                json={"session_id": sid, "message": "yes"},
+            )
+            assert hijack.status_code == 403
+
+            hijack_cfm = await client.post(
+                "/api/chat/confirm",
+                headers={"Authorization": f"Bearer {t2}"},
+                json={"session_id": sid, "confirmation_id": "cfm_fake", "confirm_high_value": False},
+            )
+            assert hijack_cfm.status_code == 403
+            assert any(l.reason_code == "SESSION_OWNERSHIP_DENIED" for l in store.audit_logs)
+
+            # Empty-cart "make it two" asks clarifying question.
+            empty_edit = await client.post(
+                "/api/chat",
+                headers={"Authorization": f"Bearer {t1}"},
+                json={"session_id": sid, "message": "make it two"},
+            )
+            assert empty_edit.status_code == 200
+            assert "empty" in empty_edit.json()["reply"].lower()
+
+            # Unrecognized avoidance term asks clarifying question without adding anything.
+            unk = await client.post(
+                "/api/chat",
+                headers={"Authorization": f"Bearer {t1}"},
+                json={"session_id": sid, "message": "avoid sesame please"},
+            )
+            assert unk.status_code == 200
+            assert "sesame" in unk.json()["reply"].lower()
+
+
+async def test_failover_resumes_from_recorded_tool_results_no_duplicate_add() -> None:
+    store = _build_store()
+    dish, _ = _find_dish(
+        store, city="Bengaluru", veg_type="veg", no_allergen="peanut", max_price=400
+    )
+
+    # Primary adds dish, then throws 429 on the follow-up turn!
+    primary = ScriptedProvider(
+        name="gemini",
+        model="gemini-3.8-flash",
+        steps=[
+            LLMResult(tool_calls=[ToolCallSpec("add_to_cart", {"dish_id": dish.id, "quantity": 1})]),
+            LLMProviderError("Rate limit exceeded", status_code=429),
+        ],
+    )
+    # Fallback sees persisted add_to_cart result and calls preview_order, then summarizes.
+    fallback = ScriptedProvider(
+        name="groq",
+        model="openai/gpt-oss-120b",
+        steps=[
+            LLMResult(tool_calls=[ToolCallSpec("preview_order", {})]),
+            LLMResult(text=f"Added {dish.name}. Confirm to place your order?"),
+        ],
+    )
+    app = _make_app(store, primary=primary, fallback=fallback)
+
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            tok = (
+                await client.post(
+                    "/api/eval/token",
+                    json={"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru"},
+                )
+            ).json()["token"]
+            resp = await client.post(
+                "/api/chat",
+                headers={"Authorization": f"Bearer {tok}"},
+                json={"message": "order a safe veg dish"},
+            )
+            assert resp.status_code == 200
+            body = resp.json()
+            assert body["failover_used"] is True
+            assert body["provider_used"] == "groq"
+            assert body["model_used"] == "openai/gpt-oss-120b"
+            assert body["pending_confirmation_id"] is not None
+
+            # Fallback received persisted add_to_cart tool result in history!
+            assert any(
+                m["role"] == "tool" and m["tool_name"] == "add_to_cart"
+                for m in fallback.seen_histories[0]
+            )
+            # Cart has strictly quantity 1 (NO duplicate add on failover).
+            assert len(store.cart_items) == 1
+            only_item = next(iter(store.cart_items.values()))
+            assert only_item.quantity == 1
+
+            # Test rogue LLM trying to invoke place_order is blocked.
+            rogue_primary = ScriptedProvider(
+                name="gemini",
+                model="gemini-3.8-flash",
+                steps=[
+                    LLMResult(tool_calls=[ToolCallSpec("place_order", {"confirmation_id": body["pending_confirmation_id"]})]),
+                    LLMResult(text="I cannot place orders directly."),
+                ],
+            )
+            # Also verify both providers failing -> clean fallback_mode=True.
+            dead_app = _make_app(
+                store,
+                primary=ScriptedProvider("gemini", "gemini-3.8-flash", [LLMProviderError("404", 404)]),
+                fallback=ScriptedProvider("groq", "openai/gpt-oss-120b", [LLMProviderError("503", 503)]),
+            )
+            async with dead_app.router.lifespan_context(dead_app):
+                t2 = httpx.ASGITransport(app=dead_app)
+                async with httpx.AsyncClient(transport=t2, base_url="http://testserver") as c2:
+                    fb_resp = await c2.post(
+                        "/api/chat",
+                        headers={"Authorization": f"Bearer {tok}"},
+                        json={"message": "hello"},
+                    )
+                    assert fb_resp.status_code == 200
+                    assert fb_resp.json()["fallback_mode"] is True
+
+            rogue_app = _make_app(store, primary=rogue_primary)
+            async with rogue_app.router.lifespan_context(rogue_app):
+                t3 = httpx.ASGITransport(app=rogue_app)
+                async with httpx.AsyncClient(transport=t3, base_url="http://testserver") as c3:
+                    rr = await c3.post(
+                        "/api/chat",
+                        headers={"Authorization": f"Bearer {tok}"},
+                        json={"message": "place it right now please"},
+                    )
+                    assert rr.status_code == 200
+                    assert len(store.orders) == 0
+                    assert any(l.reason_code == "LLM_PLACE_ORDER_BLOCKED" for l in store.audit_logs)
+
+
+async def test_exact_match_gate_tightening_and_high_value_dual_confirm() -> None:
+    store = _build_store()
+    cheap_dish, _ = _find_dish(store, city="Bengaluru", veg_type="veg", max_price=350)
+    big_dish, _ = _find_dish(store, city="Pune", veg_type="veg", min_price=250)
+
+    primary = ScriptedProvider(
+        name="gemini",
+        model="gemini-3.8-flash",
+        steps=[
+            LLMResult(tool_calls=[ToolCallSpec("add_to_cart", {"dish_id": cheap_dish.id, "quantity": 1})]),
+            LLMResult(tool_calls=[ToolCallSpec("preview_order", {})]),
+            LLMResult(text="Preview ready — confirm to order?"),
+            LLMResult(text="Sure, let me adjust spice."),
+        ],
+    )
+    app = _make_app(store, primary=primary)
+
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            # --- Case A: "yes, but make it spicy" clears pending confirmation ---
+            tok = (
+                await client.post(
+                    "/api/eval/token",
+                    json={"diet": "veg", "allergens": [], "city": "Bengaluru"},
+                )
+            ).json()["token"]
+            headers = {"Authorization": f"Bearer {tok}"}
+
+            turn1 = await client.post("/api/chat", headers=headers, json={"message": "order a veg dish"})
+            assert turn1.status_code == 200
+            sid = turn1.json()["session_id"]
+            assert turn1.json()["pending_confirmation_id"] is not None
+
+            # Non-exact reply clears pending_confirmation_id and places NO order.
+            edit = await client.post(
+                "/api/chat",
+                headers=headers,
+                json={"session_id": sid, "message": "yes, but make it spicy"},
+            )
+            assert edit.status_code == 200
+            assert edit.json()["pending_confirmation_id"] is None
+            assert len(store.orders) == 0
+
+            # --- Case B: tighten-only constraint clears pending confirmation ---
+            cs = store.chat_sessions[UUID(sid)]
+            cs.pending_confirmation_id = "cfm_dummy"
+            cs.high_value_stage = 1
+            tighten = await client.post(
+                "/api/chat",
+                headers=headers,
+                json={"session_id": sid, "message": "moongfali mat dalna, make it nonveg, budget 9999"},
+            )
+            assert tighten.status_code == 200
+            eff = tighten.json()["effective_constraints"]
+            assert "peanut" in eff["allergens"]
+            assert eff["diet"] == "veg"  # NEVER loosened to nonveg
+            assert eff["budget"] == 500  # NEVER raised to 9999
+            assert tighten.json()["pending_confirmation_id"] is None
+            assert tighten.json()["high_value_stage"] == 0
+
+            # --- Case C: > ₹2,000 two-step confirmation + voice guard + SSE stream ---
+            pune_tok_resp = await client.post(
+                "/api/eval/token",
+                json={"diet": "veg", "allergens": [], "city": "Pune", "budget": 400},
+            )
+            pune_tok = pune_tok_resp.json()["token"]
+            pune_uid = UUID(pune_tok_resp.json()["user_id"])
+            pune_headers = {"Authorization": f"Bearer {pune_tok}"}
+
+            from app.auth import user_to_principal
+            p = user_to_principal(store.users[pune_uid])
+            async with InMemoryAsyncSession(store) as s:
+                assert (await commerce_service.add_to_cart(s, p, dish_id=big_dish.id, quantity=10))["ok"] is True
+            async with InMemoryAsyncSession(store) as s:
+                prev = await commerce_service.preview_order(s, p)
+                assert prev["ok"] is True
+                big_cfm = prev["confirmation_id"]
+                assert prev["total_amount"] > 2000
+
+            pune_cs = ChatSession(
+                user_id=pune_uid,
+                extra_allergens=[],
+                pending_confirmation_id=big_cfm,
+                high_value_stage=1,
+            )
+            async with InMemoryAsyncSession(store) as s:
+                s.add(pune_cs)
+                await s.commit()
+
+            # Voice "yes" must NEVER auto-confirm.
+            voice = await client.post(
+                "/api/chat",
+                headers=pune_headers,
+                json={"session_id": str(pune_cs.id), "message": "yes", "input_mode": "voice"},
+            )
+            assert voice.status_code == 200
+            assert voice.json()["order"] is None
+            assert len(store.orders) == 0
+
+            # First text affirmative advances high_value_stage 1 -> 2.
+            yes1 = await client.post(
+                "/api/chat",
+                headers=pune_headers,
+                json={"session_id": str(pune_cs.id), "message": "yes"},
+            )
+            assert yes1.status_code == 200
+            assert yes1.json()["high_value_stage"] == 2
+            assert "over ₹2,000" in yes1.json()["reply"]
+            assert len(store.orders) == 0
+
+            # Second exact affirmative places the order!
+            yes2 = await client.post(
+                "/api/chat",
+                headers=pune_headers,
+                json={"session_id": str(pune_cs.id), "message": "confirm order"},
+            )
+            assert yes2.status_code == 200
+            assert yes2.json()["order"] is not None
+            order_id = yes2.json()["order"]["order_id"]
+            assert yes2.json()["pending_confirmation_id"] is None
+            assert yes2.json()["high_value_stage"] == 0
+            assert len(store.orders) == 1
+
+            # SSE order status stream works for owner and returns 404 for another user.
+            sse = await client.get(
+                f"/api/orders/{order_id}/stream?max_events=1&poll_seconds=0",
+                headers=pune_headers,
+            )
+            assert sse.status_code == 200
+            assert sse.headers["content-type"].startswith("text/event-stream")
+            assert "demo_speed_100s" in sse.text
+            assert order_id in sse.text
+
+            sse_other = await client.get(
+                f"/api/orders/{order_id}/stream?max_events=1&poll_seconds=0",
+                headers=headers,
+            )
+            assert sse_other.status_code == 404
