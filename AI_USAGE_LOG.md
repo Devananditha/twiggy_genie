@@ -32,3 +32,33 @@ Sanitized record of AI-assisted engineering sessions. No secrets, tokens, or dat
   - Initial test run caught `_ORMJoin` and `True_`/`False_` handling gaps in `backend/tests/_fake_db.py`; fixed both and re-ran cleanly.
 - **Verification:** `pytest -v` → **19 passed, 1 skipped** (`DATABASE_URL` not set for live Postgres concurrency test) **in 4.33s**, 0 warnings.
 
+## Session 3 — 2026-12-22 (~22:57 IST) — Day 3 Auth, Profile, SSE & LangGraph Genie Agent
+- **Assistant:** Antigravity (AI coding assistant)
+- **Step 0 Verification:**
+  - Confirmed clean git working tree (no `.env`, `.venv`, or secrets) at commit `18304f6`.
+  - `DATABASE_URL` is `UNSET` and `.env` is absent locally, so live Postgres migration, live seed, and live Postgres concurrency test were not executed here.
+- **Changes:**
+  - Added `bcrypt>=4.1.0`, `langgraph>=0.2.0`, `google-genai>=1.0.0`, `groq>=0.11.0` to `backend/requirements.txt` and installed into `.venv` (`bcrypt 5.1.0`, `langgraph 1.3.5`, `google-genai 3.12.0`, `groq 1.7.0`).
+  - Extended `backend/app/auth.py` with `bcrypt` password hashing/verification, `issue_user_token`, `revoke_token`, `get_current_user` FastAPI dependency, and `SlidingWindowRateLimiter`.
+  - Extended `backend/app/schemas.py` with preset `CITY_LOCALITIES` (`lat`/`lng` per city), `resolve_locality`, and auth/profile/orders/chat request & response schemas.
+  - Added `backend/app/agent.py` implementing the Postgres-backed LangGraph `StateGraph` (`GenieAgentRunner`): env-driven `PRIMARY_LLM_MODEL` (`gemini-3.8-flash`) → `FALLBACK_LLM_MODEL` (`openai/gpt-oss-120b` on Groq) failover on `404`/`429`/`5xx`/timeouts resuming from persisted `chat_messages` tool results with deterministic turn-scoped `idempotency_key`, `place_order` hard-excluded from LLM tools (9 tools only), `MAX_TOOL_CALLS_PER_TURN` cap, ask-vs-act rules (`R007` `Dosa Junction 7` clarification, empty-cart edit, unrecognized avoidance terms), English/Hinglish/Devanagari tighten-only session constraints clearing `pending_confirmation_id`, exact-match affirmative allowlist, voice-confirmation block, `> ₹2,000` two-step confirmation, and plain non-LLM fallback when both LLMs fail.
+  - Extended `backend/app/main.py` with `POST /api/auth/signup`, `POST /api/auth/login` (10/min/IP), `POST /api/auth/logout`, `GET /api/profile`, `PATCH /api/profile` (preset localities + cart re-check warnings on city/diet/allergen updates), `POST /api/orders/confirm`, `GET /api/orders/{order_id}/stream` (SSE Demo-Speed 100s lifecycle labeled `demo_speed_100s`), `POST /api/chat` (30/min/user + session ownership check), and `POST /api/chat/confirm`, keeping `/mcp` mounted last at `"/"`.
+  - Replaced deprecated `HTTP_422_UNPROCESSABLE_ENTITY` with `HTTP_422_UNPROCESSABLE_CONTENT`.
+  - Extended `backend/tests/_fake_db.py` and added `backend/tests/test_day3_auth_and_agent.py`.
+- **Verification:** `py_compile` exit `0`; `pytest -v` → **25 passed, 1 skipped** (`DATABASE_URL` not set for live Postgres concurrency test) **in 7.26s**, 0 warnings.
+
+## Session 4 — 2026-12-22 (~23:04 IST) — Day 4 Commerce REST Fallback & Next.js Web UI
+- **Assistant:** Antigravity (AI coding assistant)
+- **Backend Changes:**
+  - Added `list_orders_with_usual()` in `backend/app/commerce_service.py` returning past orders plus a G2 `usual_order` suggestion re-checked against live `city`/`is_open`/diet/allergen policy.
+  - Added `CartItemAddRequest` and `CartItemUpdateRequest` (strict `int` validation) in `backend/app/schemas.py`.
+  - Added `GET /api/meta/localities`, `GET /api/commerce/restaurants`, `GET /api/commerce/dishes`, `GET /api/commerce/cart`, `POST /api/commerce/cart/items`, `PATCH /api/commerce/cart/items/{dish_id}`, `POST /api/commerce/orders/preview`, `GET /api/commerce/orders`, `POST /api/commerce/orders/{order_id}/cancel`, and `POST /api/chat/stream` (SSE streaming via `fetch` + `ReadableStream`) in `backend/app/main.py`.
+  - Added `backend/tests/test_day4_commerce_rest.py` covering localities, full REST cart/order/cancel flow, G2 `usual_order` safety re-check after profile allergen change, strict `422` validation, and `/api/chat/stream` SSE events.
+- **Frontend Changes (`frontend/`):**
+  - Scaffolded Next.js 15 (App Router) + TypeScript + Tailwind CSS app with `frontend/.env.example` (`NEXT_PUBLIC_API_URL`, zero hardcoded secrets).
+  - Implemented `src/lib/types.ts`, `src/lib/api.ts` (Bearer token strictly in memory/`sessionStorage` + `Authorization` header, never query strings; `fetch` + `ReadableStream` SSE parsers for both `/api/chat/stream` and `/api/orders/{id}/stream`), `src/components/SafeMessage.tsx` (zero raw HTML, zero remote images), `src/components/AuthBar.tsx` (login/signup/logout + Quick Demo Profile + profile editor drawer with preset localities & cart warnings), `src/components/ChatPanel.tsx` (streaming chat, collapsible tool-call trace pills, `"Why this dish"` badges with `"no listed <allergen>"`, G2 `"Order your usual"` chip, fallback banner), `src/components/CartAndTracker.tsx` (live cart `+`/`-`/remove, explicit **Confirm Order** button with exact `confirmation_id`, two-step `> ₹2,000` high-value confirm, Demo-Speed 100s SSE Order Tracker with Cancel enabled only in `PLACED`/`ACCEPTED`), `src/components/ManualBrowse.tsx` (non-LLM fallback browse/checkout tab), and `src/app/page.tsx`.
+  - No voice ordering code added.
+- **Verification:**
+  - Backend `pytest -v` → **27 passed, 1 skipped** (`DATABASE_URL` not set) **in 8.04s**, 0 warnings.
+  - Frontend `npm run build` (Next.js `15.5.31`) → **compiled, linted, type-checked, and built cleanly** (`/` `12.6 kB`, First Load JS `115 kB`).
+
