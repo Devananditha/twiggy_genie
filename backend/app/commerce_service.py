@@ -1372,3 +1372,106 @@ async def cancel_order(
         "already_cancelled": False,
         "order": _serialize_order(order, rest, items, now=now),
     }
+
+
+async def list_orders_with_usual(
+    session: AsyncSession,
+    user: AuthenticatedUser,
+    *,
+    limit: int = 10,
+) -> dict[str, Any]:
+    """Return user's past orders plus a G2 'your usual' suggestion re-checked against live policy."""
+    db_user = (
+        await session.execute(select(User).where(User.id == user.id))
+    ).scalar_one_or_none()
+    if db_user is None:
+        return _error("USER_NOT_FOUND", "Authenticated user not found.")
+
+    orders = list(
+        (
+            await session.execute(
+                select(Order)
+                .where(Order.user_id == db_user.id)
+                .order_by(Order.placed_at.desc())
+            )
+        ).scalars()
+    )[:limit]
+
+    now = _now_utc()
+    serialized_orders: list[dict[str, Any]] = []
+    # Track frequency of (dish_id, rest_id) for G2 "usual order" suggestion.
+    dish_counts: dict[str, int] = {}
+    dish_last_qty: dict[str, int] = {}
+
+    for order in orders:
+        rest = (
+            await session.execute(
+                select(Restaurant).where(Restaurant.id == order.restaurant_id)
+            )
+        ).scalar_one_or_none()
+        items = list(
+            (
+                await session.execute(
+                    select(OrderItem).where(OrderItem.order_id == order.id)
+                )
+            ).scalars()
+        )
+        serialized_orders.append(_serialize_order(order, rest, items, now=now))
+        if order.cancelled_at is None:
+            for item in items:
+                dish_counts[item.dish_id] = dish_counts.get(item.dish_id, 0) + item.quantity
+                if item.dish_id not in dish_last_qty:
+                    dish_last_qty[item.dish_id] = item.quantity
+
+    usual_order: dict[str, Any] | None = None
+    if dish_counts:
+        # Check most frequently ordered dish(es) against live city/is_open/diet/allergen policy.
+        ranked = sorted(dish_counts.items(), key=lambda kv: (-kv[1], kv[0]))
+        for candidate_dish_id, total_qty in ranked:
+            dish_row = (
+                await session.execute(
+                    select(Dish, Restaurant)
+                    .join(Restaurant, Restaurant.id == Dish.restaurant_id)
+                    .where(Dish.id == candidate_dish_id)
+                )
+            ).first()
+            if dish_row is None:
+                continue
+            dish, rest = dish_row
+            violations, allergen_hits = validate_dish_for_user(
+                user_city=db_user.city,
+                user_diet=db_user.diet,
+                user_allergens=db_user.allergens or (),
+                rest_city=rest.city,
+                rest_is_open=rest.is_open,
+                dish_name=dish.name,
+                dish_veg_type=dish.veg_type,
+                dish_jain_friendly=dish.jain_friendly,
+                dish_allergens=dish.allergens or (),
+                resulting_qty=min(dish_last_qty.get(dish.id, 1), MAX_ITEM_QUANTITY),
+            )
+            if not violations:
+                eta = compute_eta_minutes(
+                    [dish.prep_minutes], db_user.lat, db_user.lng, rest.lat, rest.lng
+                )
+                usual_order = {
+                    "dish_id": dish.id,
+                    "dish_name": dish.name,
+                    "restaurant_id": rest.id,
+                    "restaurant_name": rest.name,
+                    "price": dish.price,
+                    "spice_level": dish.spice_level,
+                    "eta_minutes": eta,
+                    "quantity": min(dish_last_qty.get(dish.id, 1), MAX_ITEM_QUANTITY),
+                    "times_ordered": total_qty,
+                    "safe_for_current_profile": True,
+                    "safety_note": format_safety_note(db_user.allergens or ()),
+                }
+                break
+
+    return {
+        "ok": True,
+        "count": len(serialized_orders),
+        "orders": serialized_orders,
+        "usual_order": usual_order,
+    }
