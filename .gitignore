@@ -1,0 +1,32 @@
+# Secrets & environment
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+
+# Logs (keep sanitized AI usage log)
+*.log
+!AI_USAGE_LOG.md
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
