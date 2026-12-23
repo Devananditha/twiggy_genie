@@ -582,3 +582,122 @@ async def test_exact_match_gate_tightening_and_high_value_dual_confirm() -> None
                 headers=headers,
             )
             assert sse_other.status_code == 404
+
+
+async def test_regression_bulk_infeasible_and_relative_qty_edits() -> None:
+    """Regression tests for the two live eval failures from evals/results.json."""
+    store = _build_store()
+    app = _make_app(store)
+
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            # 1) Intent #5: "order 10 paneer biryanis for the office" (Pune, veg, budget 400)
+            pune_tok = (
+                await client.post(
+                    "/api/eval/token",
+                    json={"diet": "veg", "allergens": [], "city": "Pune", "budget": 400},
+                )
+            ).json()["token"]
+            pune_headers = {"Authorization": f"Bearer {pune_tok}"}
+
+            bulk_resp = await client.post(
+                "/api/chat",
+                headers=pune_headers,
+                json={"message": "order 10 paneer biryanis for the office"},
+            )
+            assert bulk_resp.status_code == 200
+            bulk_body = bulk_resp.json()
+            reply = bulk_body["reply"].lower()
+            assert "cannot fulfill" in reply
+            assert "paneer biryani" in reply
+            assert "0" in reply or "no " in reply
+            assert "400" in reply
+            assert "2,000" in reply or "2000" in reply
+            assert len(bulk_body["tool_trace"]) >= 1
+            assert any(t["tool_name"] == "search_dishes" for t in bulk_body["tool_trace"])
+            # Nothing added to cart and no order placed.
+            cart_pune = (await client.get("/api/commerce/cart", headers=pune_headers)).json()
+            assert cart_pune["items"] == []
+            assert len(store.orders) == 0
+
+            # Over per-dish cap (qty=60 > 50) -> explicitly cites max 50 cap.
+            cap_resp = await client.post(
+                "/api/chat",
+                headers=pune_headers,
+                json={"message": "order 60 dosas for the team"},
+            )
+            assert cap_resp.status_code == 200
+            assert "50" in cap_resp.json()["reply"]
+            assert "cannot fulfill" in cap_resp.json()["reply"].lower()
+
+            # 2) Relative quantity edits: "make it two" / "double it"
+            blr_tok = (
+                await client.post(
+                    "/api/eval/token",
+                    json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 1000},
+                )
+            ).json()["token"]
+            blr_headers = {"Authorization": f"Bearer {blr_tok}"}
+
+            # Empty cart -> keeps clarifying question.
+            empty_res = await client.post(
+                "/api/chat", headers=blr_headers, json={"message": "make it two"}
+            )
+            assert empty_res.status_code == 200
+            assert "empty" in empty_res.json()["reply"].lower()
+
+            # Add 1 safe Bengaluru dish -> "make it two" updates qty to 2 + mints preview!
+            d1, r1 = _find_dish(store, city="Bengaluru", veg_type="veg", max_price=300)
+            add1 = await client.post(
+                "/api/commerce/cart/items",
+                headers=blr_headers,
+                json={"dish_id": d1.id, "quantity": 1},
+            )
+            assert add1.status_code == 200
+
+            two_res = await client.post(
+                "/api/chat", headers=blr_headers, json={"message": "make it two"}
+            )
+            assert two_res.status_code == 200
+            two_body = two_res.json()
+            assert two_body["pending_confirmation_id"] is not None
+            assert any(t["tool_name"] == "update_cart_item" for t in two_body["tool_trace"])
+            assert any(t["tool_name"] == "preview_order" for t in two_body["tool_trace"])
+
+            cart_after = (await client.get("/api/commerce/cart", headers=blr_headers)).json()
+            assert len(cart_after["items"]) == 1
+            assert cart_after["items"][0]["dish_id"] == d1.id
+            assert cart_after["items"][0]["quantity"] == 2
+            assert len(store.orders) == 0  # still requires explicit confirmation
+
+            # "double it" with 1 item (qty=2) -> qty=4
+            dbl_res = await client.post(
+                "/api/chat",
+                headers=blr_headers,
+                json={"session_id": two_body["session_id"], "message": "double it"},
+            )
+            assert dbl_res.status_code == 200
+            cart_after_dbl = (await client.get("/api/commerce/cart", headers=blr_headers)).json()
+            assert cart_after_dbl["items"][0]["quantity"] == 4
+
+            # Add a 2nd distinct dish from the same restaurant -> asks which dish to update.
+            d2 = next(
+                d
+                for d in store.dishes.values()
+                if d.restaurant_id == r1.id and d.veg_type == "veg" and d.id != d1.id
+            )
+            add2 = await client.post(
+                "/api/commerce/cart/items",
+                headers=blr_headers,
+                json={"dish_id": d2.id, "quantity": 1},
+            )
+            assert add2.status_code == 200
+            amb_res = await client.post(
+                "/api/chat",
+                headers=blr_headers,
+                json={"session_id": two_body["session_id"], "message": "make it two"},
+            )
+            assert amb_res.status_code == 200
+            assert "which dish" in amb_res.json()["reply"].lower()
+

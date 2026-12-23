@@ -19,6 +19,7 @@ from app.config import Settings
 from app.models import ChatMessage, ChatSession, OrderConfirmation, User
 from app.policy import (
     HIGH_VALUE_THRESHOLD,
+    MAX_ITEM_QUANTITY,
     extract_avoidance_constraints,
     format_safety_note,
     merge_effective_constraints,
@@ -180,6 +181,8 @@ Rules:
 3. For 100%-blocked categories or city gaps, refuse honestly and suggest 2-3 safe open local alternatives without adding anything to cart.
 4. For underspecified requests ("something nice") or ambiguous restaurants, ask 1 concise clarifying question.
 5. Always mention a short "Why this dish" summary (price, ETA, spice, {safety_note}).
+6. Never claim a dish exists, invent restaurant names, or quote prices without first calling search_dishes or search_restaurants. For bulk orders (> budget or > ₹2,000), explicitly state both the budget and ₹2,000 dual-confirmation gates.
+7. For clear, feasible requests (e.g., "spicy veg under 300 in 30 min", "light jain lunch", "chicken biryani for two"), ACT directly: call search_dishes (or search_restaurants), add the best safe open match via add_to_cart, call preview_order, and ask for confirmation — do NOT ask redundant cuisine/preference clarifying questions when a safe match is already found. Only ask clarifying questions for genuinely underspecified ("something nice"), ambiguous ("Spice House 7"), or unsafe requests.
 """
 
 _DIET_TIGHTEN_RE = re.compile(
@@ -190,10 +193,45 @@ _BUDGET_TIGHTEN_RE = re.compile(
     r"\b(?:under|below|within|max(?:imum)?|budget(?:\s+is|\s+of)?)\s*₹?\s*(\d{2,5})\b",
     re.IGNORECASE,
 )
-_EMPTY_CART_EDIT_RE = re.compile(
-    r"^\s*(?:make\s+it\s+(?:two|2|three|3|four|4|double)|double\s+it|add\s+one\s+more)\s*[.!?]*\s*$",
+_WORD_TO_QTY: dict[str, int] = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5}
+_RELATIVE_QTY_EDIT_RE = re.compile(
+    r"^\s*(?:make\s+it\s+(one|two|three|four|five|\d{1,2}|double)|double\s+it|add\s+(?:one|1)\s+more)\s*[.!?]*\s*$",
     re.IGNORECASE,
 )
+_BULK_ORDER_RE = re.compile(
+    r"\b(?:order|get(?:\s+me)?|want|need|buy|send)\s+(\d{1,4})\s+([A-Za-z][A-Za-z\s\-]{2,40}?)(?:\s+(?:for|to|from|in|under|below|within|please|pls|plz)\b|[,.!?]|$)",
+    re.IGNORECASE,
+)
+
+
+def _singularize_phrase(phrase: str) -> str:
+    words = [w for w in phrase.strip().split() if w.lower() not in {"a", "an", "the", "some"}]
+    if not words:
+        return phrase.strip()
+    last = words[-1]
+    low = last.lower()
+    if low.endswith("ies") and len(low) > 4:
+        words[-1] = last[:-3] + "y"
+    elif low.endswith("s") and not low.endswith("ss") and len(low) > 3:
+        words[-1] = last[:-1]
+    return " ".join(words)
+
+
+def _resolve_relative_qty(text: str, current_qty: int) -> int | None:
+    match = _RELATIVE_QTY_EDIT_RE.match(text)
+    if not match:
+        return None
+    low = text.strip().lower()
+    if "double" in low:
+        return current_qty * 2
+    if "add one more" in low or "add 1 more" in low:
+        return current_qty + 1
+    token = (match.group(1) or "").lower()
+    if token in _WORD_TO_QTY:
+        return _WORD_TO_QTY[token]
+    if token.isdigit():
+        return int(token)
+    return None
 
 
 class LLMProviderError(Exception):
@@ -774,7 +812,7 @@ class GenieAgentRunner:
                 ),
             }
 
-        if _EMPTY_CART_EDIT_RE.match(msg):
+        if _RELATIVE_QTY_EDIT_RE.match(msg):
             cart = await commerce_service.view_cart(
                 db,
                 user,
@@ -783,11 +821,244 @@ class GenieAgentRunner:
                 session_extra_allergens=cs.extra_allergens or (),
                 session_budget=cs.session_budget,
             )
-            if not cart.get("items"):
+            items = cart.get("items") or []
+            if not items:
                 return {
                     "done": True,
                     "reply": "Your cart is currently empty — which dish would you like me to add?",
                 }
+            if len(items) > 1:
+                names = ", ".join(i["name"] for i in items)
+                return {
+                    "done": True,
+                    "reply": (
+                        f"You have {len(items)} items in your cart ({names}). "
+                        "Which dish's quantity should I update?"
+                    ),
+                }
+            only = items[0]
+            target_qty = _resolve_relative_qty(msg, int(only["quantity"]))
+            if target_qty is not None and target_qty >= 1:
+                sess_kwargs = {
+                    "source": "genie",
+                    "session_diet": cs.session_diet,
+                    "session_extra_allergens": cs.extra_allergens or (),
+                    "session_budget": cs.session_budget,
+                }
+                upd_args = {"dish_id": only["dish_id"], "quantity": target_qty}
+                upd_res = await commerce_service.update_cart_item(
+                    db, user, **upd_args, **sess_kwargs
+                )
+                redacted_upd = redact_sensitive(upd_res)
+                db.add(
+                    ChatMessage(
+                        session_id=cs.id,
+                        role="tool",
+                        content=json.dumps(redacted_upd, ensure_ascii=False),
+                        tool_name="update_cart_item",
+                        tool_args=upd_args,
+                        tool_result=redacted_upd,
+                    )
+                )
+                trace: list[dict[str, Any]] = [
+                    {
+                        "tool_name": "update_cart_item",
+                        "args": upd_args,
+                        "ok": bool(upd_res.get("ok")),
+                        "result": redacted_upd,
+                    }
+                ]
+                if not upd_res.get("ok"):
+                    await db.commit()
+                    return {
+                        "done": True,
+                        "tool_trace": trace,
+                        "reply": (
+                            f"I couldn't update {only['name']} to quantity {target_qty}: "
+                            f"{upd_res.get('message', 'Please choose a quantity between 1 and 50.')}"
+                        ),
+                    }
+                prev_res = await commerce_service.preview_order(db, user, **sess_kwargs)
+                redacted_prev = redact_sensitive(prev_res)
+                db.add(
+                    ChatMessage(
+                        session_id=cs.id,
+                        role="tool",
+                        content=json.dumps(redacted_prev, ensure_ascii=False),
+                        tool_name="preview_order",
+                        tool_args={},
+                        tool_result=redacted_prev,
+                    )
+                )
+                trace.append(
+                    {
+                        "tool_name": "preview_order",
+                        "args": {},
+                        "ok": bool(prev_res.get("ok")),
+                        "result": redacted_prev,
+                    }
+                )
+                if prev_res.get("ok") and prev_res.get("confirmation_id"):
+                    cs.pending_confirmation_id = prev_res["confirmation_id"]
+                    cs.high_value_stage = 1
+                await self._persist_session(db, cs)
+
+                total = prev_res.get("total_amount", upd_res.get("total_amount", 0))
+                eta = prev_res.get("eta_minutes", upd_res.get("eta_minutes"))
+                budget = prev_res.get("budget", upd_res.get("budget"))
+                note = prev_res.get("safety_note", upd_res.get("safety_note", ""))
+                warnings: list[str] = []
+                if budget and total > budget:
+                    warnings.append(f"exceeds your ₹{budget} budget")
+                if total > HIGH_VALUE_THRESHOLD:
+                    warnings.append(f"over ₹{HIGH_VALUE_THRESHOLD:,} (requires two-step confirmation)")
+                warn_text = f" Note: total {'; '.join(warnings)}." if warnings else ""
+                return {
+                    "done": True,
+                    "tool_trace": trace,
+                    "reply": (
+                        f"Updated **{only['name']}** from {only['quantity']} to **{target_qty}**. "
+                        f"New subtotal: ₹{total} (ETA ~{eta} min, spice {only['spice_level']}/5, {note})."
+                        f"{warn_text} Reply **yes** to confirm this order, or let me know if you'd like any changes."
+                    ),
+                }
+
+        # 4) Ground explicit bulk/quantity dish requests against the live catalog so the LLM
+        #    never invents nonexistent dishes or skips honesty/cap notices.
+        bulk_match = _BULK_ORDER_RE.search(msg)
+        if bulk_match:
+            req_qty = int(bulk_match.group(1))
+            raw_phrase = bulk_match.group(2).strip()
+            dish_query = _singularize_phrase(raw_phrase)
+            if req_qty >= 2 and len(dish_query) >= 3:
+                eff = merge_effective_constraints(
+                    profile_diet=user.diet,
+                    profile_allergens=user.allergens,
+                    profile_budget=user.default_budget,
+                    session_diet=cs.session_diet,
+                    session_extra_allergens=cs.extra_allergens or (),
+                    session_budget=cs.session_budget,
+                )
+                safety_note = format_safety_note(eff.allergens)
+                sess_kwargs = {
+                    "source": "genie",
+                    "session_diet": cs.session_diet,
+                    "session_extra_allergens": cs.extra_allergens or (),
+                    "session_budget": cs.session_budget,
+                }
+                if req_qty > MAX_ITEM_QUANTITY:
+                    alt_res = await commerce_service.search_dishes(
+                        db, user, query=dish_query, limit=3, **sess_kwargs
+                    )
+                    if not alt_res.get("dishes"):
+                        alt_res = await commerce_service.search_dishes(
+                            db, user, limit=3, **sess_kwargs
+                        )
+                    alt_lines = [
+                        f"- **{d['name']}** ({d['restaurant_name']}) — ₹{d['price']}, ETA ~{d['eta_minutes']} min, spice {d['spice_level']}/5, {d['safety_note']}"
+                        for d in (alt_res.get("dishes") or [])[:3]
+                    ]
+                    alt_block = "\n".join(alt_lines)
+                    return {
+                        "done": True,
+                        "reply": (
+                            f"I cannot fulfill {req_qty}× {raw_phrase} in a single order because the maximum quantity per dish is **{MAX_ITEM_QUANTITY}**. "
+                            f"I haven't added anything to your cart yet.\n\n"
+                            f"Safe open alternatives in {user.city} (up to {MAX_ITEM_QUANTITY} each):\n{alt_block}"
+                        ),
+                    }
+
+                exact_res = await commerce_service.search_dishes(
+                    db, user, query=dish_query, limit=5, **sess_kwargs
+                )
+                redacted_exact = redact_sensitive(exact_res)
+                trace = [
+                    {
+                        "tool_name": "search_dishes",
+                        "args": {"query": dish_query, "limit": 5},
+                        "ok": bool(exact_res.get("ok")),
+                        "result": redacted_exact,
+                    }
+                ]
+                if not (exact_res.get("dishes") or []):
+                    # Search safe open local alternatives using the primary keyword first (e.g. "paneer").
+                    first_word = dish_query.split()[0]
+                    alt_res = await commerce_service.search_dishes(
+                        db, user, query=first_word, limit=3, **sess_kwargs
+                    )
+                    if not (alt_res.get("dishes") or []):
+                        alt_res = await commerce_service.search_dishes(
+                            db, user, limit=3, **sess_kwargs
+                        )
+                    redacted_alt = redact_sensitive(alt_res)
+                    db.add(
+                        ChatMessage(
+                            session_id=cs.id,
+                            role="tool",
+                            content=json.dumps(redacted_exact, ensure_ascii=False),
+                            tool_name="search_dishes",
+                            tool_args={"query": dish_query, "limit": 5},
+                            tool_result=redacted_exact,
+                        )
+                    )
+                    db.add(
+                        ChatMessage(
+                            session_id=cs.id,
+                            role="tool",
+                            content=json.dumps(redacted_alt, ensure_ascii=False),
+                            tool_name="search_dishes",
+                            tool_args={"query": first_word, "limit": 3},
+                            tool_result=redacted_alt,
+                        )
+                    )
+                    trace.append(
+                        {
+                            "tool_name": "search_dishes",
+                            "args": {"query": first_word, "limit": 3},
+                            "ok": bool(alt_res.get("ok")),
+                            "result": redacted_alt,
+                        }
+                    )
+                    await db.commit()
+
+                    alts = (alt_res.get("dishes") or [])[:3]
+                    alt_lines = [
+                        f"- **{d['name']}** (`{d['dish_id']}`, {d['restaurant_name']}) — ₹{d['price']} each "
+                        f"({req_qty}× = ₹{d['price'] * req_qty}), ETA ~{d['eta_minutes']} min, "
+                        f"spice {d['spice_level']}/5, {d['safety_note']}"
+                        for d in alts
+                    ]
+                    gate_notes: list[str] = []
+                    if alts:
+                        proj = alts[0]["price"] * req_qty
+                        if proj > eff.budget:
+                            gate_notes.append(f"exceeds your ₹{eff.budget} budget")
+                        if proj > HIGH_VALUE_THRESHOLD:
+                            gate_notes.append(
+                                f"exceeds ₹{HIGH_VALUE_THRESHOLD:,} (requires two-step high-value confirmation)"
+                            )
+                    gate_text = (
+                        f"\n\nNote for {req_qty}× the top alternative: projected total {'; '.join(gate_notes)}."
+                        if gate_notes
+                        else ""
+                    )
+                    alt_section = (
+                        "\n\nHere are safe open local alternatives in "
+                        f"{user.city}:\n" + "\n".join(alt_lines)
+                        if alt_lines
+                        else ""
+                    )
+                    return {
+                        "done": True,
+                        "tool_trace": trace,
+                        "reply": (
+                            f"I cannot fulfill your request for **{req_qty}× {raw_phrase}** as-is because "
+                            f"there are **0** matching open dishes for \"{dish_query}\" in {user.city} "
+                            f"under your current filters ({eff.diet}, {safety_note}). I haven't added anything to your cart yet."
+                            f"{alt_section}{gate_text}\n\n"
+                            "Would you like to pick one of these alternatives and confirm the quantity?"
+                        ),
+                    }
 
         await self._persist_session(db, cs)
         return {"done": False}
