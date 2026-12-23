@@ -32,17 +32,27 @@ export default function HomePage() {
   const [activeTab, setActiveTab] = useState<"chat" | "manual">("chat");
 
   const [cart, setCart] = useState<CartPayload | null>(null);
+  const [cartError, setCartError] = useState<string | null>(null);
   const [activePreview, setActivePreview] = useState<PreviewPayload | null>(null);
   const [chatSessionId, setChatSessionId] = useState<string | null>(null);
   const [activeOrder, setActiveOrder] = useState<OrderPayload | null>(null);
   const [usualOrder, setUsualOrder] = useState<UsualOrderSuggestion | null>(null);
 
+  const switchTab = (next: "chat" | "manual") => {
+    setCartError(null);
+    setActiveTab(next);
+  };
+
   const refreshCart = useCallback(async () => {
     try {
       const nextCart = await getCart();
       setCart(nextCart);
+      if (!nextCart || nextCart.items.length === 0) {
+        setCartError(null);
+      }
     } catch {
       setCart(null);
+      setCartError(null);
     }
   }, []);
 
@@ -79,6 +89,7 @@ export default function HomePage() {
     setStoredToken(token);
     setProfile(nextProfile);
     setCartWarning(null);
+    setCartError(null);
     setActivePreview(null);
     setChatSessionId(null);
     setActiveOrder(null);
@@ -94,23 +105,28 @@ export default function HomePage() {
   const handleProfileUpdated = (nextProfile: UserProfile, warning: string | null) => {
     setProfile(nextProfile);
     setCartWarning(warning);
+    setCartError(null);
     setActivePreview(null);
     refreshCart();
     refreshOrders();
   };
 
   const handleOrderUsual = async (usual: UsualOrderSuggestion) => {
+    setCartError(null);
     const added = await addCartItem({
       dish_id: usual.dish_id,
       quantity: usual.quantity,
       replace_cart: true,
     });
     if (added.ok) {
+      setCartError(null);
       await refreshCart();
       const prev = await previewOrder();
       if (prev.ok) {
         setActivePreview(prev);
       }
+    } else {
+      setCartError(added.message || "Could not add your usual order.");
     }
   };
 
@@ -138,6 +154,7 @@ export default function HomePage() {
   const handleTurnComplete = (order: OrderPayload | null) => {
     refreshCart();
     if (order) {
+      setCartError(null);
       setActiveOrder(order);
       setActivePreview(null);
       refreshOrders();
@@ -145,6 +162,7 @@ export default function HomePage() {
   };
 
   const handleOrderPlaced = (order: OrderPayload) => {
+    setCartError(null);
     setActiveOrder(order);
     refreshOrders();
   };
@@ -163,7 +181,7 @@ export default function HomePage() {
         <div className="mb-3 flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setActiveTab("chat")}
+            onClick={() => switchTab("chat")}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
               activeTab === "chat"
                 ? "bg-twiggy-500 text-white shadow-sm"
@@ -175,7 +193,7 @@ export default function HomePage() {
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab("manual")}
+            onClick={() => switchTab("manual")}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
               activeTab === "manual"
                 ? "bg-slate-900 text-white shadow-sm"
@@ -197,11 +215,14 @@ export default function HomePage() {
                 onSessionUpdate={handleSessionUpdate}
                 onTurnComplete={handleTurnComplete}
                 onOrderUsual={handleOrderUsual}
-                onSwitchToManual={() => setActiveTab("manual")}
+                onSwitchToManual={() => switchTab("manual")}
               />
             ) : (
               <ManualBrowse
                 isAuthenticated={Boolean(profile)}
+                cartError={cartError}
+                currentRestaurantName={cart?.restaurant?.name ?? null}
+                onCartError={setCartError}
                 onCartUpdated={refreshCart}
               />
             )}
@@ -211,6 +232,8 @@ export default function HomePage() {
             <CartAndTracker
               isAuthenticated={Boolean(profile)}
               cart={cart}
+              cartError={cartError}
+              onCartError={setCartError}
               activePreview={activePreview}
               chatSessionId={chatSessionId}
               activeOrder={activeOrder}

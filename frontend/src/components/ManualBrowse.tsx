@@ -1,17 +1,62 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Clock, Flame, Plus, Search, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Clock, Flame, Plus, Search, ShieldCheck } from "lucide-react";
 import type { DishSummary } from "@/lib/types";
 import { addCartItem, searchDishes } from "@/lib/api";
 
+interface ConflictPromptState {
+  dish: DishSummary;
+  existingRestaurantId: string;
+  existingRestaurantLabel: string;
+}
+
+interface ConflictPayloadShape {
+  error_code?: string;
+  message?: string;
+  existing_restaurant_id?: string;
+  requested_restaurant_id?: string;
+}
+
+function extractConflict(
+  errOrPayload: unknown,
+  currentRestaurantName: string | null
+): { existingRestaurantId: string; existingRestaurantLabel: string } | null {
+  const payload: ConflictPayloadShape | undefined =
+    errOrPayload && typeof errOrPayload === "object" && "payload" in errOrPayload
+      ? ((errOrPayload as { payload?: ConflictPayloadShape }).payload ?? undefined)
+      : (errOrPayload as ConflictPayloadShape | undefined);
+
+  if (!payload || payload.error_code !== "CART_RESTAURANT_CONFLICT") {
+    return null;
+  }
+  const existingId =
+    payload.existing_restaurant_id ||
+    payload.message?.match(/from\s+([A-Z]\d+)/i)?.[1] ||
+    "another restaurant";
+  const label =
+    currentRestaurantName && existingId !== "another restaurant"
+      ? `${currentRestaurantName} (${existingId})`
+      : currentRestaurantName || existingId;
+  return {
+    existingRestaurantId: existingId,
+    existingRestaurantLabel: label,
+  };
+}
+
 interface ManualBrowseProps {
   isAuthenticated: boolean;
+  cartError: string | null;
+  currentRestaurantName?: string | null;
+  onCartError: (message: string | null) => void;
   onCartUpdated: () => Promise<void>;
 }
 
 export function ManualBrowse({
   isAuthenticated,
+  cartError,
+  currentRestaurantName = null,
+  onCartError,
   onCartUpdated,
 }: ManualBrowseProps) {
   const [query, setQuery] = useState("");
@@ -20,14 +65,16 @@ export function ManualBrowse({
   const [dishes, setDishes] = useState<DishSummary[]>([]);
   const [safetyNote, setSafetyNote] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [addingId, setAddingId] = useState<string | null>(null);
+  const [replacing, setReplacing] = useState(false);
+  const [conflictPrompt, setConflictPrompt] = useState<ConflictPromptState | null>(null);
   const [addedMsg, setAddedMsg] = useState<string | null>(null);
 
   const runSearch = async () => {
     if (!isAuthenticated) return;
     setLoading(true);
-    setError(null);
+    setSearchError(null);
     try {
       const res = await searchDishes({
         query: query.trim() || undefined,
@@ -38,7 +85,7 @@ export function ManualBrowse({
       setDishes(res.dishes);
       setSafetyNote(res.safety_note);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load dishes.");
+      setSearchError(err instanceof Error ? err.message : "Failed to load dishes.");
     } finally {
       setLoading(false);
     }
@@ -49,40 +96,76 @@ export function ManualBrowse({
       runSearch();
     } else {
       setDishes([]);
+      setConflictPrompt(null);
+      onCartError(null);
+      setSearchError(null);
     }
   }, [isAuthenticated, sortBy]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Clear stale conflict prompt when the cart becomes empty.
+  useEffect(() => {
+    if (!currentRestaurantName) {
+      setConflictPrompt(null);
+    }
+  }, [currentRestaurantName]);
+
   const handleAdd = async (dish: DishSummary) => {
+    if (addingId || replacing) return;
     setAddingId(dish.dish_id);
-    setError(null);
+    onCartError(null);
+    setSearchError(null);
     setAddedMsg(null);
     try {
       const res = await addCartItem({ dish_id: dish.dish_id, quantity: 1 });
       if (!res.ok) {
-        if (res.error_code === "CART_RESTAURANT_CONFLICT") {
-          const swap = window.confirm(
-            `Your cart has items from ${res.existing_restaurant_id}. Replace cart with ${dish.restaurant_name}?`
-          );
-          if (swap) {
-            await addCartItem({
-              dish_id: dish.dish_id,
-              quantity: 1,
-              replace_cart: true,
-            });
-            await onCartUpdated();
-            setAddedMsg(`Replaced cart with ${dish.name}.`);
-          }
+        const conflict = extractConflict(res, currentRestaurantName);
+        if (conflict) {
+          setConflictPrompt({ dish, ...conflict });
           return;
         }
-        setError(res.message || "Could not add dish.");
+        onCartError(res.message || "Could not add dish.");
         return;
       }
+      setConflictPrompt(null);
+      onCartError(null);
       await onCartUpdated();
       setAddedMsg(`Added ${dish.name} to cart.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Add to cart failed.");
+      const conflict = extractConflict(err, currentRestaurantName);
+      if (conflict) {
+        setConflictPrompt({ dish, ...conflict });
+        return;
+      }
+      onCartError(err instanceof Error ? err.message : "Add to cart failed.");
     } finally {
       setAddingId(null);
+    }
+  };
+
+  const handleReplaceConfirm = async () => {
+    if (!conflictPrompt || replacing) return;
+    setReplacing(true);
+    onCartError(null);
+    setAddedMsg(null);
+    const { dish } = conflictPrompt;
+    try {
+      const swapped = await addCartItem({
+        dish_id: dish.dish_id,
+        quantity: 1,
+        replace_cart: true,
+      });
+      if (!swapped.ok) {
+        onCartError(swapped.message || "Could not replace cart.");
+        return;
+      }
+      setConflictPrompt(null);
+      onCartError(null);
+      await onCartUpdated();
+      setAddedMsg(`Replaced cart with ${dish.name} from ${dish.restaurant_name}.`);
+    } catch (err) {
+      onCartError(err instanceof Error ? err.message : "Could not replace cart.");
+    } finally {
+      setReplacing(false);
     }
   };
 
@@ -143,9 +226,43 @@ export function ManualBrowse({
       </div>
 
       <div className="flex-1 overflow-y-auto p-3">
-        {error && (
+        {conflictPrompt && (
+          <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <div className="flex-1 space-y-2">
+                <p className="leading-relaxed">
+                  Your cart currently has items from{" "}
+                  <strong>{conflictPrompt.existingRestaurantLabel}</strong>. Replace your
+                  cart with <strong>{conflictPrompt.dish.name}</strong> from{" "}
+                  <strong>{conflictPrompt.dish.restaurant_name}</strong>?
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={replacing}
+                    onClick={handleReplaceConfirm}
+                    className="rounded-lg bg-twiggy-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-twiggy-600 disabled:opacity-60"
+                  >
+                    {replacing ? "Replacing cart..." : "Replace Cart & Add Item"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={replacing}
+                    onClick={() => setConflictPrompt(null)}
+                    className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 transition hover:bg-amber-100 disabled:opacity-60"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {(searchError || cartError) && (
           <div className="mb-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-            {error}
+            {searchError || cartError}
           </div>
         )}
         {addedMsg && (
@@ -203,7 +320,7 @@ export function ManualBrowse({
                 </div>
                 <button
                   type="button"
-                  disabled={addingId === dish.dish_id}
+                  disabled={addingId === dish.dish_id || replacing}
                   onClick={() => handleAdd(dish)}
                   className="mt-3 inline-flex w-full items-center justify-center gap-1 rounded-lg bg-twiggy-500 py-1.5 text-xs font-semibold text-white transition hover:bg-twiggy-600 disabled:opacity-60"
                 >

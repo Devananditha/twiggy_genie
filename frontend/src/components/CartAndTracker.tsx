@@ -37,6 +37,8 @@ const TRACKER_STEPS: Array<OrderPayload["status"]> = [
 interface CartAndTrackerProps {
   isAuthenticated: boolean;
   cart: CartPayload | null;
+  cartError: string | null;
+  onCartError: (message: string | null) => void;
   activePreview: PreviewPayload | null;
   chatSessionId: string | null;
   activeOrder: OrderPayload | null;
@@ -48,6 +50,8 @@ interface CartAndTrackerProps {
 export function CartAndTracker({
   isAuthenticated,
   cart,
+  cartError,
+  onCartError,
   activePreview,
   chatSessionId,
   activeOrder,
@@ -56,7 +60,6 @@ export function CartAndTracker({
   onOrderPlaced,
 }: CartAndTrackerProps) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [highValueAckStep, setHighValueAckStep] = useState(false);
   const [liveStatus, setLiveStatus] = useState<OrderStatusEvent | null>(null);
 
@@ -64,6 +67,13 @@ export function CartAndTracker({
   useEffect(() => {
     setHighValueAckStep(false);
   }, [activePreview?.confirmation_id]);
+
+  // Clear stale cart errors when cart is empty.
+  useEffect(() => {
+    if (!cart || cart.items.length === 0) {
+      onCartError(null);
+    }
+  }, [cart, onCartError]);
 
   // Subscribe to GET /api/orders/{order_id}/stream via fetch ReadableStream.
   useEffect(() => {
@@ -84,13 +94,18 @@ export function CartAndTracker({
 
   const handleQty = async (dish_id: string, nextQty: number) => {
     setBusy(true);
-    setError(null);
+    onCartError(null);
     try {
-      await updateCartItem(dish_id, Math.max(0, nextQty));
+      const updated = await updateCartItem(dish_id, Math.max(0, nextQty));
+      if (!updated.ok) {
+        onCartError(updated.message || "Could not update cart item.");
+        return;
+      }
+      onCartError(null);
       onPreviewCreated(null);
       await onCartUpdated();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update cart item.");
+      onCartError(err instanceof Error ? err.message : "Could not update cart item.");
     } finally {
       setBusy(false);
     }
@@ -98,16 +113,17 @@ export function CartAndTracker({
 
   const handlePreview = async () => {
     setBusy(true);
-    setError(null);
+    onCartError(null);
     try {
       const prev = await previewOrder();
       if (!prev.ok) {
-        setError(prev.message || "Cart failed validation.");
+        onCartError(prev.message || "Cart failed validation.");
         return;
       }
+      onCartError(null);
       onPreviewCreated(prev);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to preview order.");
+      onCartError(err instanceof Error ? err.message : "Failed to preview order.");
     } finally {
       setBusy(false);
     }
@@ -116,7 +132,7 @@ export function CartAndTracker({
   const handleConfirm = async (confirmHighValue: boolean) => {
     if (!activePreview?.confirmation_id) return;
     setBusy(true);
-    setError(null);
+    onCartError(null);
     try {
       const res = chatSessionId
         ? await confirmChatOrder({
@@ -129,14 +145,15 @@ export function CartAndTracker({
             confirm_high_value: confirmHighValue,
           });
       if (!res.ok || !res.order) {
-        setError(res.message || "Could not confirm order.");
+        onCartError(res.message || "Could not confirm order.");
         return;
       }
+      onCartError(null);
       onPreviewCreated(null);
       await onCartUpdated();
       onOrderPlaced(res.order);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Order confirmation failed.");
+      onCartError(err instanceof Error ? err.message : "Order confirmation failed.");
     } finally {
       setBusy(false);
     }
@@ -145,19 +162,20 @@ export function CartAndTracker({
   const handleCancelOrder = async () => {
     if (!activeOrder) return;
     setBusy(true);
-    setError(null);
+    onCartError(null);
     try {
       const res = await cancelOrder(activeOrder.order_id);
       if (res.ok && res.order) {
+        onCartError(null);
         onOrderPlaced(res.order);
         setLiveStatus((prev) =>
           prev ? { ...prev, status: "CANCELLED" } : null
         );
       } else {
-        setError(res.message || "Could not cancel order.");
+        onCartError(res.message || "Could not cancel order.");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Cancel failed.");
+      onCartError(err instanceof Error ? err.message : "Cancel failed.");
     } finally {
       setBusy(false);
     }
@@ -183,9 +201,9 @@ export function CartAndTracker({
           )}
         </div>
 
-        {error && (
+        {cartError && (
           <div className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-            {error}
+            {cartError}
           </div>
         )}
 
