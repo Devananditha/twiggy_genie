@@ -195,6 +195,8 @@ export interface ChatResponse {
   pending_confirmation_id: string | null;
   high_value_stage: number;
   order: OrderPayload | null;
+  trace_id?: string | null;
+  trace_url?: string | null;
 }
 
 export interface ChatMessageItem {
@@ -206,6 +208,8 @@ export interface ChatMessageItem {
   model_used?: string | null;
   failover_used?: boolean;
   fallback_mode?: boolean;
+  trace_id?: string | null;
+  trace_url?: string | null;
   recommended_dishes?: Array<{
     dish_id: string;
     name: string;

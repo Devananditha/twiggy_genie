@@ -45,6 +45,15 @@ class Settings(BaseSettings):
     login_rate_limit_per_min: int = 10
     chat_rate_limit_per_min: int = 30
 
+    # Optional LangSmith tracing (disabled by default; zero overhead when false).
+    langchain_tracing_v2: bool = False
+    langchain_api_key: str = ""
+    langchain_project: str = "twiggy-genie"
+
+    @property
+    def langsmith_enabled(self) -> bool:
+        return bool(self.langchain_tracing_v2 and self.langchain_api_key.strip())
+
     @property
     def allowed_hosts_list(self) -> list[str]:
         return _split_csv(self.allowed_hosts)

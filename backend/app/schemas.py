@@ -253,6 +253,8 @@ class ChatResponse(BaseModel):
     pending_confirmation_id: str | None = None
     high_value_stage: int = 0
     order: dict[str, Any] | None = None
+    trace_id: str | None = None
+    trace_url: str | None = None
 
 
 class CartItemAddRequest(BaseModel):

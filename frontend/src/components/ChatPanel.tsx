@@ -173,6 +173,8 @@ export function ChatPanel({
         model_used: resp.model_used,
         failover_used: resp.failover_used,
         fallback_mode: resp.fallback_mode,
+        trace_id: resp.trace_id ?? null,
+        trace_url: resp.trace_url ?? null,
         recommended_dishes: extractRecommendedDishes(
           resp.tool_trace.length > 0 ? resp.tool_trace : streamedTools
         ),
@@ -288,13 +290,39 @@ export function ChatPanel({
               </div>
             )}
 
-            {msg.role === "assistant" && msg.tool_trace && msg.tool_trace.length > 0 && (
-              <div className="mt-1.5 w-full max-w-[90%] space-y-1">
-                {msg.tool_trace.map((entry, i) => (
-                  <ToolTracePill key={`${msg.id}-t-${i}`} entry={entry} />
-                ))}
-              </div>
-            )}
+            {msg.role === "assistant" &&
+              ((msg.tool_trace && msg.tool_trace.length > 0) ||
+                msg.trace_url ||
+                msg.trace_id) && (
+                <div className="mt-1.5 w-full max-w-[90%] space-y-1">
+                  {msg.tool_trace?.map((entry, i) => (
+                    <ToolTracePill key={`${msg.id}-t-${i}`} entry={entry} />
+                  ))}
+                  {(msg.trace_url || msg.trace_id) && (
+                    <div className="flex items-center gap-2 px-1 pt-0.5 text-[10px] text-slate-500">
+                      {msg.trace_url ? (
+                        <a
+                          href={msg.trace_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-50 px-2 py-0.5 font-medium text-slate-600 transition hover:border-twiggy-300 hover:text-twiggy-700"
+                        >
+                          View Trace
+                          {msg.trace_id && (
+                            <span className="font-mono text-[9px] text-slate-400">
+                              {msg.trace_id.slice(0, 8)}
+                            </span>
+                          )}
+                        </a>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-50 px-2 py-0.5 font-mono text-[9px] text-slate-500">
+                          Trace {msg.trace_id?.slice(0, 8)}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
             {msg.role === "assistant" && msg.provider_used && (
               <span className="mt-1 text-[10px] text-slate-400">

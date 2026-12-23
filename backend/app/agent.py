@@ -507,6 +507,121 @@ async def _load_history(session: AsyncSession, session_id: UUID) -> list[dict[st
     return history
 
 
+def _record_langsmith_turn(
+    *,
+    settings: Settings,
+    session_id: str,
+    user: AuthenticatedUser,
+    message: str,
+    input_mode: str,
+    result: dict[str, Any],
+) -> tuple[str | None, str | None]:
+    """Emit a redacted LangSmith root run + child tool spans when explicitly enabled.
+
+    Never raises and never runs when LANGCHAIN_TRACING_V2 is false or API key is empty.
+    """
+    if not settings.langsmith_enabled:
+        return None, None
+    try:
+        from langsmith import Client
+        from langsmith.run_trees import RunTree
+
+        ls_client = Client(api_key=settings.langchain_api_key.strip())
+        safe_inputs = redact_sensitive(
+            {
+                "message": message,
+                "input_mode": input_mode,
+                "city": user.city,
+                "diet": user.diet,
+            }
+        )
+        metadata = redact_sensitive(
+            {
+                "session_id": session_id,
+                "city": user.city,
+                "diet": result.get("effective_constraints", {}).get("diet", user.diet),
+                "allergen_count": len(
+                    result.get("effective_constraints", {}).get("allergens") or ()
+                ),
+                "provider_used": result.get("provider_used"),
+                "model_used": result.get("model_used"),
+                "failover_used": bool(result.get("failover_used", False)),
+                "fallback_mode": bool(result.get("fallback_mode", False)),
+                "tool_count": len(result.get("tool_trace") or ()),
+            }
+        )
+        root = RunTree(
+            name="twiggy_genie.chat_turn",
+            run_type="chain",
+            inputs=safe_inputs,
+            project_name=settings.langchain_project,
+            extra={"metadata": metadata},
+            client=ls_client,
+        )
+        root.post()
+
+        for tool_evt in result.get("tool_trace") or ():
+            tool_name = str(tool_evt.get("tool_name") or "tool")
+            child = root.create_child(
+                name=tool_name,
+                run_type="tool",
+                inputs=redact_sensitive(tool_evt.get("args") or {}),
+            )
+            child.post()
+            child.end(
+                outputs=redact_sensitive(
+                    {"ok": bool(tool_evt.get("ok")), "result": tool_evt.get("result") or {}}
+                )
+            )
+            child.patch()
+
+        # Also record explicit place_order execution triggered by exact-match confirmation gate.
+        order_obj = result.get("order")
+        if isinstance(order_obj, dict) and order_obj.get("order_id"):
+            order_child = root.create_child(
+                name="place_order",
+                run_type="tool",
+                inputs=redact_sensitive({"confirmation_id": order_obj.get("confirmation_id")}),
+            )
+            order_child.post()
+            order_child.end(
+                outputs=redact_sensitive(
+                    {
+                        "ok": True,
+                        "order_id": order_obj.get("order_id"),
+                        "total_amount": order_obj.get("total_amount"),
+                        "status": order_obj.get("status"),
+                    }
+                )
+            )
+            order_child.patch()
+
+        root.end(
+            outputs=redact_sensitive(
+                {
+                    "reply": result.get("reply", ""),
+                    "provider_used": result.get("provider_used"),
+                    "model_used": result.get("model_used"),
+                    "failover_used": bool(result.get("failover_used", False)),
+                    "fallback_mode": bool(result.get("fallback_mode", False)),
+                    "pending_confirmation_id": result.get("pending_confirmation_id"),
+                }
+            )
+        )
+        root.patch()
+
+        trace_id = str(root.id) if getattr(root, "id", None) else None
+        trace_url: str | None = None
+        try:
+            trace_url = root.get_url()
+        except Exception:
+            trace_url = None
+        return trace_id, trace_url
+    except Exception:
+        # Tracing failures must NEVER break a user's chat turn.
+        return None, None
+
+
 class GenieAgentRunner:
     """Postgres-backed LangGraph orchestrator for Twiggy Genie."""
 
@@ -616,7 +731,7 @@ class GenieAgentRunner:
             session_budget=chat_session.session_budget,
         )
 
-        return {
+        response_payload = {
             "session_id": str(chat_session.id),
             "reply": final_state["reply"],
             "provider_used": final_state.get("provider_used"),
@@ -633,7 +748,24 @@ class GenieAgentRunner:
             "pending_confirmation_id": chat_session.pending_confirmation_id,
             "high_value_stage": chat_session.high_value_stage,
             "order": final_state.get("order"),
+            "trace_id": None,
+            "trace_url": None,
         }
+
+        if self.settings.langsmith_enabled:
+            trace_id, trace_url = await asyncio.to_thread(
+                _record_langsmith_turn,
+                settings=self.settings,
+                session_id=str(chat_session.id),
+                user=user,
+                message=message,
+                input_mode=input_mode,
+                result=response_payload,
+            )
+            response_payload["trace_id"] = trace_id
+            response_payload["trace_url"] = trace_url
+
+        return response_payload
 
     async def _persist_session(self, db: AsyncSession, cs: ChatSession) -> None:
         cs.updated_at = datetime.now(timezone.utc)
