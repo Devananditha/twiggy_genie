@@ -133,8 +133,8 @@ export function CartAndTracker({
         return;
       }
       onPreviewCreated(null);
-      onOrderPlaced(res.order);
       await onCartUpdated();
+      onOrderPlaced(res.order);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Order confirmation failed.");
     } finally {
