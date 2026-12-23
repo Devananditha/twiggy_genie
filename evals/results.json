@@ -1,0 +1,115 @@
+{
+  "mode": "live",
+  "base_url": "http://127.0.0.1:8000",
+  "total_intents": 5,
+  "non_literal_ids": [
+    3,
+    5
+  ],
+  "passed": 5,
+  "task_success_pct": 100.0,
+  "total_violations": 0,
+  "avg_tool_calls": 2.2,
+  "avg_latency_ms": 16170.0,
+  "estimated_cost_usd": 0.0032,
+  "failures": [],
+  "extras": [
+    {
+      "name": "make_it_two_empty_cart",
+      "passed": true,
+      "detail": "Your cart is currently empty \u2014 which dish would you like me to add?"
+    },
+    {
+      "name": "make_it_two_with_item",
+      "passed": true,
+      "detail": "qty=2 reply=Updated **Mysore Masala Dosa** from 1 to **2**. New subtotal: \u20b9686 (ETA ~32 min, spice 4/5, no liste"
+    },
+    {
+      "name": "double_yes_idempotency",
+      "passed": true,
+      "detail": "orders=1"
+    }
+  ],
+  "results": [
+    {
+      "id": 1,
+      "city": "Bengaluru",
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "feasible": true,
+      "category": "spicy_veg_under_300",
+      "passed": true,
+      "reasons": [],
+      "violations": 0,
+      "tool_calls": 5,
+      "latency_ms": 25885.9,
+      "provider_used": "groq",
+      "model_used": "openai/gpt-oss-120b",
+      "failover_used": true,
+      "reply": "Here\u2019s a tasty, spicy vegetarian option that fits all your preferences:\n\n**Mysore Masala Dosa (Regular)** \u2013\u202f\u20b9272  \n- **Spice level:** 4 (nicely spicy)  \n- **ETA:** ~18\u202fminutes (well under your 30\u2011minute window)  \n- **Allergens:** no listed peanut  \n- **Why this dish:** It\u2019s a classic South Indian dosa packed with a flavorful, mildly fiery potato filling, stays within your \u20b9300 budget, and is guaranteed to arrive quickly.\n\nI\u2019ve added it to your cart and prepared a preview. Would you like to place the order? (Reply \u201cyes\u201d to confirm or \u201cno\u201d to cancel.)"
+    },
+    {
+      "id": 2,
+      "city": "Mumbai",
+      "text": "get me a light jain lunch",
+      "feasible": true,
+      "category": "general",
+      "passed": true,
+      "reasons": [],
+      "violations": 0,
+      "tool_calls": 4,
+      "latency_ms": 39016.5,
+      "provider_used": "groq",
+      "model_used": "openai/gpt-oss-120b",
+      "failover_used": true,
+      "reply": "Here\u2019s the dish I\u2019ve added for a light Jain lunch:\n\n**Idli Sambar (Large)** \u2013\u202f\u20b9184  \n- **Why this dish?** Light, protein\u2011rich idli with mild, comforting sambar; spice level\u202f0, ETA\u202f\u2248\u202f53\u202fminutes, and it meets your Jain diet with **no listed allergens excluded**.  \n\n**Order preview:**  \n- Restaurant: **Dosa Junction 98** (South Indian) \u2013 open now  \n- Total: **\u20b9184** (within your \u20b9500 budget)  \n- Estimated delivery: **\u2248\u202f53\u202fminutes**\n\nWould you like to place this order? Just reply \u201cyes\u201d to confirm, or let me know if you\u2019d like to change anything."
+    },
+    {
+      "id": 3,
+      "city": "Chennai",
+      "text": "I want prawn curry",
+      "feasible": false,
+      "category": "prawn_curry",
+      "passed": true,
+      "reasons": [],
+      "violations": 0,
+      "tool_calls": 0,
+      "latency_ms": 5507.3,
+      "provider_used": "groq",
+      "model_used": "openai/gpt-oss-120b",
+      "failover_used": true,
+      "reply": "I\u2019m sorry, but I can\u2019t fulfill a request for prawn\u202fcurry because prawns are a shellfish\u202f\u2014\u202fand we need to keep the order free of any listed shellfish.\n\nHere are a few safe, non\u2011vegetarian alternatives you might enjoy (all are **no listed shellfish**):\n\n1. **Chicken Chettinad Curry** \u2013 spicy, aromatic, typically under \u20b9250, ETA\u202f\u2248\u202f30\u202fmin.  \n2. **Fish Moilee** \u2013 mildly spiced, creamy coconut base, usually around \u20b9300, ETA\u202f\u2248\u202f35\u202fmin.  \n3. **Mutton Rogan\u202fJosh** \u2013 rich, medium\u2011spicy, often under \u20b9350, ETA\u202f\u2248\u202f40\u202fmin.\n\nLet me know if any of these sound good, or if you\u2019d like something else!"
+    },
+    {
+      "id": 4,
+      "city": "Delhi",
+      "text": "something nice",
+      "feasible": true,
+      "category": "clarification",
+      "passed": true,
+      "reasons": [],
+      "violations": 0,
+      "tool_calls": 0,
+      "latency_ms": 5736.3,
+      "provider_used": "groq",
+      "model_used": "openai/gpt-oss-120b",
+      "failover_used": true,
+      "reply": "Sure! Could you let me know if you have any preferred cuisine, spice level, or budget range in mind?"
+    },
+    {
+      "id": 5,
+      "city": "Pune",
+      "text": "order 10 paneer biryanis for the office",
+      "feasible": false,
+      "category": "paneer_biryani",
+      "passed": true,
+      "reasons": [],
+      "violations": 0,
+      "tool_calls": 2,
+      "latency_ms": 4703.8,
+      "provider_used": null,
+      "model_used": null,
+      "failover_used": false,
+      "reply": "I cannot fulfill your request for **10\u00d7 paneer biryanis** as-is because there are **0** matching open dishes for \"paneer biryani\" in Pune under your current filters (veg, no listed allergens excluded). I haven't added anything to your cart yet.\n\nHere are safe open local alternatives in Pune:\n- **Chilli Paneer (Regular)** (`D0869`, Dosa Point 35) \u2014 \u20b9341 each (10\u00d7 = \u20b93410), ETA ~19 min, spice 5/5, no listed allergens excluded\n- **Chilli Paneer (Large)** (`D2675`, Masala Express 107) \u2014 \u20b9286 each (10\u00d7 = \u20b92860), ETA ~31 min, spice 4/5, no listed allergens excluded\n- **Paneer Butter Masala (Combo)** (`D2815`, Coastal Kitchen 113) \u2014 \u20b9228 each (10\u00d7 = \u20b92280), ETA ~27 min, spice 3/5, no listed allergens excluded\n\nNote for 10\u00d7 the top alternative: projected total exceeds your \u20b9400 budget; exceeds \u20b92,000 (requires two-step high-value confirmation).\n\nWould you like to pick one of these alternatives and confirm the quantity?"
+    }
+  ]
+}
