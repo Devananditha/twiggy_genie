@@ -471,6 +471,26 @@ def main() -> None:
         return {"reply": f"ERROR: {last_error}"}, elapsed_ms, last_error
 
     with httpx.Client(base_url=args.base_url.rstrip("/"), timeout=timeout_cfg) as client:
+        # Preflight check: fail fast before overwriting results.json if server is down.
+        try:
+            health = client.get("/health", timeout=5.0)
+            if health.status_code != 200:
+                print(
+                    f"ERROR: Preflight GET {args.base_url.rstrip('/')}/health returned HTTP {health.status_code}. "
+                    "Start the backend before running evals.",
+                    file=sys.stderr,
+                )
+                sys.exit(2)
+        except httpx.HTTPError as exc:
+            print(
+                f"ERROR: Backend not reachable at {args.base_url.rstrip('/')} ({type(exc).__name__}).\n"
+                "Start it first:\n"
+                "  Set-Location backend\n"
+                "  ..\\.venv\\Scripts\\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000",
+                file=sys.stderr,
+            )
+            sys.exit(2)
+
         for idx, intent in enumerate(selected, start=1):
             feas = check_feasibility(intent, rest_by_id, dishes)
             try:
