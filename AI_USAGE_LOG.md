@@ -75,3 +75,14 @@ Sanitized record of AI-assisted engineering sessions. No secrets, tokens, or dat
   - `evals/run_eval.py --dry-run` → `40` intents evaluated, non-literal IDs `[3, 5, 10, 12, 15, 17, 19, 20, 24, 26, 29, 31, 33, 34, 38, 40]`, `Matches expected 16 non-literal IDs: True`.
   - `pytest -v` → **31 passed, 1 skipped** (`DATABASE_URL` not set) **in 9.33s**, 0 warnings.
 
+## Session 6 — 2026-12-23 (~22:36 IST) — Live 40-Intent Eval & Playwright E2E Verification
+- **Assistant:** Antigravity (AI coding assistant)
+- **Root Cause Fixed:**
+  - User's `run_eval.py` hit `token_error:ConnectError` across intents because neither `127.0.0.1:8000` nor `127.0.0.1:3000` was running. Added fail-fast `GET /health` preflight check in `evals/run_eval.py` so it exits immediately without overwriting `evals/results.json`.
+  - Fixed two frontend polish items surfaced by Playwright visual/console QA: added `frontend/src/app/icon.svg` (eliminating `favicon.ico` `404` console error) and reordered `await onCartUpdated()` before `onOrderPlaced(res.order)` in `frontend/src/components/CartAndTracker.tsx`.
+- **Verification:**
+  - Live backend (`/health` `ok`, `/ready` `database: ok` on Neon Postgres) + Next.js dev server started.
+  - **Playwright E2E (`playwright-core` + installed Google Chrome):** **9/9 steps PASS** (landing, Quick Demo Profile, Manual Browse, Add to Cart, Preview Lock, Confirm Order, Demo-Speed 100s SSE Tracker, Cancel Order, Profile Drawer, Genie Chat `R007` safe clarification, Log out), `consoleErrors: []`, `pageErrors: []`, `failedRequests: []`.
+  - **Full 40-intent live eval (`evals/run_eval.py --base-url http://127.0.0.1:8000`):** **95.0% (`38/40`) PASS**, **`0` constraint violations**, `16/16` non-literal intents passed, **3/3 extra scenarios PASS** (`make_it_two_empty_cart`, `make_it_two_with_item`, `double_yes_idempotency`), avg tool calls `1.57`, avg latency `23019.8 ms`, est. cost `$0.0208`.
+  - Updated `README.md` with real live metrics and the 3 logged failure → fix → re-run stories.
+

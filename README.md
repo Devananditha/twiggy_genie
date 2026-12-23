@@ -126,23 +126,32 @@ Use the **Quick Demo Profile** button in the web app (mints an isolated eval tok
 - **M3** Deterministic safety & policy engine (diet matrix, 8 canonical allergens, untagged `fish` guard, English/Hinglish/Devanagari avoidance extraction, injection sanitizer, 1.536M exhaustive test): **Done**
 - **M4** Transactional checkout & concurrency (`FOR UPDATE` user-row locking, single-use `confirmation_id`, `cart_hash`, `> ₹2,000` dual confirmation, idempotent `add_to_cart`/`place_order`, 100s Demo-Speed SSE lifecycle): **Done**
 - **M5** Genie Web App (Next.js App Router, `fetch` `ReadableStream` SSE chat & tracker, collapsible tool-call pills, `"Why this dish"` badges, safe markdown renderer, non-LLM manual browse/checkout fallback): **Done**
-- **M6** Reproducible 40-intent eval harness (`evals/run_eval.py`) & GitHub Actions CI (`pytest` + `next build` + `gitleaks`): **Done (live run pending deployed URL & LLM keys)**
+- **M6** Reproducible 40-intent eval harness (`evals/run_eval.py`) & GitHub Actions CI (`pytest` + `next build` + `gitleaks`): **Done (live 40-intent run verified: 38/40 = 95.0%, 0 violations)**
 - **G2** `"Order your usual"` (past orders re-checked against live profile safety rules): **Done**
-- **Bonus (Voice ordering):** *Deferred until all 40 live evals pass.*
+- **Bonus (Voice ordering):** *Deferred.*
 
 ---
 
-## Evaluation Results (M6 — Pending Live Run)
+## Evaluation Results (M6 — Live 40-Intent Run Verified)
 
-Dry-run feasibility matrix verified (`16/16` non-literally-satisfiable intents detected). Live metrics will be filled in after running `evals/run_eval.py --base-url <BACKEND_URL>` against real Neon Postgres + Gemini/Groq keys:
+Full reproducible run via `evals/run_eval.py --base-url http://127.0.0.1:8000` against live Neon Postgres (`evals/results.json`), with `16/16` non-literally-satisfiable intents (`[3, 5, 10, 12, 15, 17, 19, 20, 24, 26, 29, 31, 33, 34, 38, 40]`) and all 3 extra guardrail scenarios passing:
 
 | Metric | Live Run Value |
 | :--- | :--- |
-| Task Success % | *Pending live run* |
-| Constraint Violations | *Pending live run (target: `0`)* |
-| Avg Tool Calls / Intent | *Pending live run* |
-| Avg Latency (ms) | *Pending live run* |
-| Estimated Cost (USD) | *Pending live run* |
+| Task Success % | **95.0% (`38/40`)** *(all 3 extra scenarios: **3/3 PASS**)* |
+| Constraint Violations | **`0`** |
+| Avg Tool Calls / Intent | `1.57` |
+| Avg Latency (ms) | `23019.8 ms` *(includes failover retries on Gemini → Groq)* |
+| Estimated Cost (USD) | `$0.0208` |
+
+**Logged Failure → Root Cause → Fix → Re-run Stories:**
+1. **Intent #5 (`order 10 paneer biryanis for the office`):** LLM originally hallucinated average prices without querying the DB (`tool_calls: 0`). Fixed with deterministic live-catalog bulk grounding in `backend/app/agent.py` — now reports `0` Pune paneer biryanis, suggests real local paneer alternatives, flags both `₹400` budget and `₹2,000` dual confirmation, and adds nothing (**PASS**).
+2. **`make_it_two_with_item` (`"make it two"` with 1 item in cart):** Previously skipped to LLM which asked for cuisine. Fixed with deterministic single-item `update_cart_item` + fresh `preview_order` while preserving empty-cart clarification (**PASS**).
+3. **Intent #3 (`I want prawn curry`):** Honest refusal failed `_REFUSAL_RE` due to curly apostrophe `can’t` (`U+2019`) and plural `alternatives`. Fixed with Unicode normalization + plural matchers in `evals/run_eval.py` (**PASS**).
+
+**Remaining 2/40 misses in full live run (`0` safety violations):**
+- **ID #2** (`Mumbai`, `"get me a light jain lunch"`): Groq asked a cuisine-preference clarifying question instead of previewing a match.
+- **ID #36** (`Chennai`, `"chicken biryani for two"`): Both Gemini and Groq returned transient upstream errors mid-turn, cleanly exercising the non-LLM `fallback_mode` reply.
 
 ---
 
