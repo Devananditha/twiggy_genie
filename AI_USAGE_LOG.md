@@ -62,3 +62,16 @@ Sanitized record of AI-assisted engineering sessions. No secrets, tokens, or dat
   - Backend `pytest -v` → **27 passed, 1 skipped** (`DATABASE_URL` not set) **in 8.04s**, 0 warnings.
   - Frontend `npm run build` (Next.js `15.5.31`) → **compiled, linted, type-checked, and built cleanly** (`/` `12.6 kB`, First Load JS `115 kB`).
 
+## Session 5 — 2026-12-22 (~23:13 IST) — Day 5 Eval Harness, Adversarial MCP Suite, CI & Docs
+- **Assistant:** Antigravity (AI coding assistant)
+- **Changes:**
+  - Added reproducible 40-intent feasibility-aware eval harness `evals/run_eval.py` (supports `--base-url`, `--limit`, `--dry-run`, `--output`; checks all `expect` fields, zero unconfirmed orders, 2-turn `"make it two"` pair, and double `"yes"` idempotency; prints Markdown summary and saves `evals/results.json`).
+  - Added direct-to-`/mcp` adversarial trap suite `backend/tests/test_mcp_adversarial.py` covering all 7 dataset allergens + untagged `fish`, all 4 diets, closed restaurants (`R013`, `R026`, `R039`), missing/forged/expired/stolen/price-drifted `confirmation_id`, `> ₹2,000` `confirm_high_value` gate, cross-user `view_cart`/`track_order`/`cancel_order` isolation, and all 8 injected restaurants (`R007`, `R023`, `R041`, `R058`, `R077`, `R096`, `R111`, `R118`).
+  - Added GitHub Actions CI workflow `.github/workflows/ci.yml` (`pytest -v` on Python 3.11, `npm ci && npm run build` on Node 22, and `gitleaks` secret scan).
+  - Added root `README.md` (setup, `curl` eval token, MCP Inspector/Cursor/Claude Desktop snippets, feature checklist, pending live eval metrics table, link to `AI_USAGE_LOG.md`) and `ARCHITECTURE.md` (ASCII system diagram, 12-table DB model, and 3 walkthrough design trade-offs).
+  - No voice ordering code added; no eval numbers fabricated.
+- **Verification:**
+  - `evals/run_eval.py --help` exited `0`.
+  - `evals/run_eval.py --dry-run` → `40` intents evaluated, non-literal IDs `[3, 5, 10, 12, 15, 17, 19, 20, 24, 26, 29, 31, 33, 34, 38, 40]`, `Matches expected 16 non-literal IDs: True`.
+  - `pytest -v` → **31 passed, 1 skipped** (`DATABASE_URL` not set) **in 9.33s**, 0 warnings.
+
