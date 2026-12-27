@@ -103,11 +103,52 @@ function ToolTracePill({ entry }: { entry: ToolTraceEntry }) {
   );
 }
 
-const STARTER_PROMPTS = [
-  "Spicy veg under 300 in 30 min",
-  "Show me top rated dishes nearby",
-  "Order from Spice House 7",
-];
+function getIstMealSlotPrompts(): { label: string; prompts: string[] } {
+  const hourStr = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "numeric",
+    hour12: false,
+  }).format(new Date());
+  const hour = Number(hourStr) % 24;
+  if (hour >= 5 && hour < 11) {
+    return {
+      label: "Morning • IST",
+      prompts: [
+        "Light veg breakfast under 200",
+        "Masala dosa nearby",
+        "Order from Spice House 7",
+      ],
+    };
+  }
+  if (hour >= 11 && hour < 16) {
+    return {
+      label: "Lunch • IST",
+      prompts: [
+        "Spicy veg under 300 in 30 min",
+        "Light jain lunch",
+        "Order from Spice House 7",
+      ],
+    };
+  }
+  if (hour >= 16 && hour < 20) {
+    return {
+      label: "Evening Snacks • IST",
+      prompts: [
+        "Quick snack under 200",
+        "Spicy veg under 300 in 30 min",
+        "Order from Spice House 7",
+      ],
+    };
+  }
+  return {
+    label: "Dinner & Late Night • IST",
+    prompts: [
+      "Veg dinner without dairy under 350",
+      "Spicy veg under 300 in 30 min",
+      "Order from Spice House 7",
+    ],
+  };
+}
 
 export function ChatPanel({
   isAuthenticated,
@@ -124,7 +165,19 @@ export function ChatPanel({
   const [liveTools, setLiveTools] = useState<ToolTraceEntry[]>([]);
   const [fallbackBanner, setFallbackBanner] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [mealSlot, setMealSlot] = useState<{ label: string; prompts: string[] }>({
+    label: "Popular now",
+    prompts: [
+      "Spicy veg under 300 in 30 min",
+      "Show me top rated dishes nearby",
+      "Order from Spice House 7",
+    ],
+  });
   const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    setMealSlot(getIstMealSlotPrompts());
+  }, []);
 
   const scrollToBottom = () => {
     setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }), 40);
@@ -223,17 +276,22 @@ export function ChatPanel({
               Genie searches safe local dishes in your city and prepares a preview — it never places an order without your explicit confirmation.
             </p>
             {isAuthenticated && (
-              <div className="mt-4 flex flex-wrap justify-center gap-2">
-                {STARTER_PROMPTS.map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => sendMessage(p)}
-                    className="rounded-full border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-twiggy-500 hover:bg-twiggy-50"
-                  >
-                    {p}
-                  </button>
-                ))}
+              <div className="mt-4 space-y-2">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
+                  Suggested for {mealSlot.label}
+                </p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {mealSlot.prompts.map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => sendMessage(p)}
+                      className="rounded-full border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-twiggy-500 hover:bg-twiggy-50"
+                    >
+                      {p}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>

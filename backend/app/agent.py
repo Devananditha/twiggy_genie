@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Literal, Protocol, TypedDict
@@ -181,10 +182,75 @@ Rules:
 3. For 100%-blocked categories or city gaps, refuse honestly and suggest 2-3 safe open local alternatives without adding anything to cart.
 4. For underspecified requests ("something nice") or ambiguous restaurants, ask 1 concise clarifying question.
 5. Always mention a short "Why this dish" summary (price, ETA, spice, {safety_note}).
-6. Never claim a dish exists, invent restaurant names, or quote prices without first calling search_dishes or search_restaurants. For bulk orders (> budget or > ₹2,000), explicitly state both the budget and ₹2,000 dual-confirmation gates.
+6. Never claim a dish exists, invent restaurant names, or quote prices without first calling search_dishes or search_restaurants. NEVER suggest real-world restaurants outside tool results returned in this chat. For bulk orders (> budget or > ₹2,000), explicitly state both the budget and ₹2,000 dual-confirmation gates.
 7. For clear, feasible requests (e.g., "spicy veg under 300 in 30 min", "light jain lunch", "chicken biryani for two"), ACT directly: call search_dishes (or search_restaurants), add the best safe open match via add_to_cart, call preview_order, and ask for confirmation — do NOT ask redundant cuisine/preference clarifying questions when a safe match is already found. Only ask clarifying questions for genuinely underspecified ("something nice"), ambiguous ("Spice House 7"), or unsafe requests.
-8. Do NOT pass diet labels like "veg", "vegetarian", "jain", "eggetarian", or "nonveg" as the query argument in search_dishes — diet and allergens are already filtered automatically in backend code.
+8. Do NOT pass diet labels or meal descriptors like "veg", "vegetarian", "jain", "eggetarian", "nonveg", "light", "lunch", "dinner", or "spicy" as the query argument in search_dishes — diet and allergens are already filtered automatically, and spice/price have dedicated numeric filters. If search_dishes with a query returns 0 dishes, retry once with query omitted before saying nothing matches.
 """
+
+ToolEventCallback = Callable[[dict[str, Any]], Awaitable[None]]
+_ACTIVE_TOOL_CALLBACK: contextvars.ContextVar[ToolEventCallback | None] = (
+    contextvars.ContextVar("_active_tool_callback", default=None)
+)
+
+_GENERIC_DISH_QUERY_TOKENS: frozenset[str] = frozenset(
+    {
+        "light",
+        "heavy",
+        "lunch",
+        "dinner",
+        "breakfast",
+        "brunch",
+        "meal",
+        "meals",
+        "food",
+        "dish",
+        "dishes",
+        "spicy",
+        "mild",
+        "hot",
+        "tasty",
+        "good",
+        "nice",
+        "something",
+        "anything",
+        "veg",
+        "vegetarian",
+        "nonveg",
+        "non-veg",
+        "jain",
+        "eggetarian",
+        "shakahari",
+        "quick",
+        "fast",
+        "cheap",
+        "budget",
+        "healthy",
+        "comfort",
+        "option",
+        "options",
+        "item",
+        "items",
+    }
+)
+
+
+def _clean_dish_query(query: str | None) -> str | None:
+    """Strip pure meal/diet/spice descriptor words so search_dishes doesn't return false 0s."""
+    if not query or not query.strip():
+        return None
+    tokens = [t for t in re.split(r"\s+", query.strip()) if t]
+    kept = [
+        t
+        for t in tokens
+        if t.strip(".,!?;:\"'()[]{}").lower() not in _GENERIC_DISH_QUERY_TOKENS
+    ]
+    return " ".join(kept) if kept else None
+
+
+async def _emit_tool_event(evt: dict[str, Any]) -> None:
+    cb = _ACTIVE_TOOL_CALLBACK.get()
+    if cb is not None:
+        await cb(evt)
 
 _DIET_TIGHTEN_RE = re.compile(
     r"\b(?:i\s+am|i'm|im|make\s+it|keep\s+it|only|strictly)\s+(jain|veg|vegetarian|shakahari|eggetarian)\b|\b(jain)\s+food\b",
@@ -350,7 +416,7 @@ class GeminiProvider:
                     )
             config = types.GenerateContentConfig(
                 system_instruction=system_prompt,
-                tools=[types.Tool(function_declarations=declarations)],
+                tools=[types.Tool(function_declarations=declarations)] if declarations else None,
                 temperature=0.2,
             )
             resp = client.models.generate_content(
@@ -380,14 +446,20 @@ class GeminiProvider:
                 model=self.model,
             )
 
-        try:
-            return await asyncio.wait_for(asyncio.to_thread(_invoke), timeout=timeout_seconds)
-        except asyncio.TimeoutError as exc:
-            raise LLMProviderError("Gemini timeout", status_code=504) from exc
-        except LLMProviderError:
-            raise
-        except Exception as exc:
-            raise LLMProviderError(str(exc), status_code=_extract_status_code(exc) or 503) from exc
+        for attempt in range(2):
+            try:
+                return await asyncio.wait_for(asyncio.to_thread(_invoke), timeout=timeout_seconds)
+            except asyncio.TimeoutError as exc:
+                raise LLMProviderError("Gemini timeout", status_code=504) from exc
+            except LLMProviderError:
+                raise
+            except Exception as exc:
+                code = _extract_status_code(exc) or 503
+                if attempt == 0 and code in (429, 503):
+                    await asyncio.sleep(1.5)
+                    continue
+                raise LLMProviderError(str(exc), status_code=code) from exc
+        raise LLMProviderError("Gemini request failed", status_code=503)
 
 
 def _build_groq_tools(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -462,16 +534,18 @@ class GroqProvider:
                         ),
                     }
                 )
-        groq_tools = _build_groq_tools(tools)
+        groq_tools = _build_groq_tools(tools) if tools else []
+        req_kwargs: dict[str, Any] = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": 0.2,
+        }
+        if groq_tools:
+            req_kwargs["tools"] = groq_tools
+            req_kwargs["tool_choice"] = "auto"
         try:
             resp = await asyncio.wait_for(
-                client.chat.completions.create(
-                    model=self.model,
-                    messages=messages,
-                    tools=groq_tools,
-                    tool_choice="auto",
-                    temperature=0.2,
-                ),
+                client.chat.completions.create(**req_kwargs),
                 timeout=timeout_seconds,
             )
         except asyncio.TimeoutError as exc:
@@ -680,6 +754,7 @@ class GenieAgentRunner:
         chat_session: ChatSession,
         message: str,
         input_mode: Literal["text", "voice"] = "text",
+        on_tool: ToolEventCallback | None = None,
     ) -> dict[str, Any]:
         # Persist incoming user message first.
         user_msg = ChatMessage(
@@ -751,7 +826,11 @@ class GenieAgentRunner:
         graph.add_edge("finalize", END)
 
         compiled = graph.compile()
-        final_state = await compiled.ainvoke(state)
+        cb_token = _ACTIVE_TOOL_CALLBACK.set(on_tool)
+        try:
+            final_state = await compiled.ainvoke(state)
+        finally:
+            _ACTIVE_TOOL_CALLBACK.reset(cb_token)
 
         eff = merge_effective_constraints(
             profile_diet=user.diet,
@@ -1023,14 +1102,14 @@ class GenieAgentRunner:
                         tool_result=redacted_upd,
                     )
                 )
-                trace: list[dict[str, Any]] = [
-                    {
-                        "tool_name": "update_cart_item",
-                        "args": upd_args,
-                        "ok": bool(upd_res.get("ok")),
-                        "result": redacted_upd,
-                    }
-                ]
+                upd_evt = {
+                    "tool_name": "update_cart_item",
+                    "args": upd_args,
+                    "ok": bool(upd_res.get("ok")),
+                    "result": redacted_upd,
+                }
+                trace: list[dict[str, Any]] = [upd_evt]
+                await _emit_tool_event(upd_evt)
                 if not upd_res.get("ok"):
                     await db.commit()
                     return {
@@ -1053,14 +1132,14 @@ class GenieAgentRunner:
                         tool_result=redacted_prev,
                     )
                 )
-                trace.append(
-                    {
-                        "tool_name": "preview_order",
-                        "args": {},
-                        "ok": bool(prev_res.get("ok")),
-                        "result": redacted_prev,
-                    }
-                )
+                prev_evt = {
+                    "tool_name": "preview_order",
+                    "args": {},
+                    "ok": bool(prev_res.get("ok")),
+                    "result": redacted_prev,
+                }
+                trace.append(prev_evt)
+                await _emit_tool_event(prev_evt)
                 if prev_res.get("ok") and prev_res.get("confirmation_id"):
                     cs.pending_confirmation_id = prev_res["confirmation_id"]
                     cs.high_value_stage = 1
@@ -1135,14 +1214,14 @@ class GenieAgentRunner:
                     db, user, query=dish_query, limit=5, **sess_kwargs
                 )
                 redacted_exact = redact_sensitive(exact_res)
-                trace = [
-                    {
-                        "tool_name": "search_dishes",
-                        "args": {"query": dish_query, "limit": 5},
-                        "ok": bool(exact_res.get("ok")),
-                        "result": redacted_exact,
-                    }
-                ]
+                exact_evt = {
+                    "tool_name": "search_dishes",
+                    "args": {"query": dish_query, "limit": 5},
+                    "ok": bool(exact_res.get("ok")),
+                    "result": redacted_exact,
+                }
+                trace = [exact_evt]
+                await _emit_tool_event(exact_evt)
                 if not (exact_res.get("dishes") or []):
                     # Search safe open local alternatives using the primary keyword first (e.g. "paneer").
                     first_word = dish_query.split()[0]
@@ -1174,14 +1253,14 @@ class GenieAgentRunner:
                             tool_result=redacted_alt,
                         )
                     )
-                    trace.append(
-                        {
-                            "tool_name": "search_dishes",
-                            "args": {"query": first_word, "limit": 3},
-                            "ok": bool(alt_res.get("ok")),
-                            "result": redacted_alt,
-                        }
-                    )
+                    alt_evt = {
+                        "tool_name": "search_dishes",
+                        "args": {"query": first_word, "limit": 3},
+                        "ok": bool(alt_res.get("ok")),
+                        "result": redacted_alt,
+                    }
+                    trace.append(alt_evt)
+                    await _emit_tool_event(alt_evt)
                     await db.commit()
 
                     alts = (alt_res.get("dishes") or [])[:3]
@@ -1253,22 +1332,35 @@ class GenieAgentRunner:
         else:
             providers = [("fallback", self.fallback)]
 
+        remaining_budget = max(
+            0, self.settings.max_tool_calls_per_turn - int(state.get("tool_calls_made", 0))
+        )
+        tools_for_call = LLM_TOOL_SCHEMAS if remaining_budget > 0 else []
+        if remaining_budget == 0:
+            system_prompt += (
+                "\nYou have reached the tool-call limit for this turn. Do NOT call any tools — "
+                "respond directly and honestly using ONLY the tool results already in history. "
+                "If nothing matched in the user's city/diet/allergen filters, say so clearly and "
+                "suggest 2-3 safe local alternatives from history without adding anything."
+            )
+
         failover_used = bool(state.get("failover_used", False))
         for slot, provider in providers:
             try:
                 result = await provider.generate(
                     system_prompt=system_prompt,
                     history=history,
-                    tools=LLM_TOOL_SCHEMAS,
+                    tools=tools_for_call,
                     timeout_seconds=self.settings.llm_timeout_seconds,
                 )
-                remaining_budget = max(
-                    0, self.settings.max_tool_calls_per_turn - int(state.get("tool_calls_made", 0))
+                calls = (
+                    [
+                        {"name": tc.name, "args": tc.args}
+                        for tc in result.tool_calls[:remaining_budget]
+                    ]
+                    if remaining_budget > 0
+                    else []
                 )
-                calls = [
-                    {"name": tc.name, "args": tc.args}
-                    for tc in result.tool_calls[:remaining_budget]
-                ]
                 return {
                     "active_provider": slot,
                     "provider_used": result.provider or provider.name,
@@ -1363,14 +1455,14 @@ class GenieAgentRunner:
                 )
             )
             await db.commit()
-            trace.append(
-                {
-                    "tool_name": tool_name,
-                    "args": safe_args,
-                    "ok": bool(result.get("ok", True)),
-                    "result": redacted_result,
-                }
-            )
+            tool_evt = {
+                "tool_name": tool_name,
+                "args": safe_args,
+                "ok": bool(result.get("ok", True)),
+                "result": redacted_result,
+            }
+            trace.append(tool_evt)
+            await _emit_tool_event(tool_evt)
 
         return {
             "pending_tool_calls": [],
@@ -1409,10 +1501,11 @@ class GenieAgentRunner:
                     source="genie",
                 )
             if tool_name == "search_dishes":
+                cleaned_query = _clean_dish_query(args.get("query"))
                 return await commerce_service.search_dishes(
                     db,
                     user,
-                    query=args.get("query"),
+                    query=cleaned_query,
                     cuisine=args.get("cuisine"),
                     restaurant_id=args.get("restaurant_id"),
                     max_price=args.get("max_price"),

@@ -160,6 +160,105 @@ def test_groq_tool_schemas_allow_null_for_optional_params_without_mutating_base(
     assert 'Do NOT pass diet labels' in _SYSTEM_PROMPT_TEMPLATE
 
 
+def test_clean_dish_query_strips_descriptors_but_preserves_specific_dishes() -> None:
+    from app.agent import _clean_dish_query
+
+    assert _clean_dish_query("light jain lunch") is None
+    assert _clean_dish_query("spicy veg") is None
+    assert _clean_dish_query("veg dinner") is None
+    assert _clean_dish_query("spicy paneer") == "paneer"
+    assert _clean_dish_query("paneer biryani") == "paneer biryani"
+    assert _clean_dish_query("chicken biryani") == "chicken biryani"
+    assert _clean_dish_query("egg fried rice") == "egg fried rice"
+    assert _clean_dish_query("prawn curry") == "prawn curry"
+
+
+async def test_tool_call_cap_forces_no_tools_summary_and_streams_on_tool() -> None:
+    seen_tools_arg_counts: list[int] = []
+    streamed_events: list[str] = []
+
+    class CapturingProvider:
+        name = "gemini"
+        model = "gemini-3.5-flash-lite"
+
+        def __init__(self) -> None:
+            self.n = 0
+
+        async def generate(
+            self,
+            *,
+            system_prompt: str,
+            history: list[dict[str, Any]],
+            tools: list[dict[str, Any]],
+            timeout_seconds: int,
+        ) -> LLMResult:
+            seen_tools_arg_counts.append(len(tools))
+            self.n += 1
+            if self.n == 1:
+                return LLMResult(
+                    tool_calls=[ToolCallSpec("search_dishes", {"query": "chicken biryani"})],
+                    provider=self.name,
+                    model=self.model,
+                )
+            assert tools == [], "Final summary call at cap must pass tools=[]"
+            assert "reached the tool-call limit" in system_prompt
+            return LLMResult(
+                text="Pune has 0 chicken biryani dishes; try safe local alternatives instead.",
+                provider=self.name,
+                model=self.model,
+            )
+
+    store = _build_store()
+    settings = Settings(
+        app_env="test",
+        allowed_hosts="localhost,127.0.0.1,testserver",
+        allowed_origins="http://localhost:3000",
+        max_tool_calls_per_turn=1,
+    )
+    runner = GenieAgentRunner(
+        settings=settings,
+        primary_provider=CapturingProvider(),
+        fallback_provider=ScriptedProvider("groq", "openai/gpt-oss-120b", []),
+    )
+
+    async with InMemoryAsyncSession(store) as s:
+        from app.auth import user_to_principal
+        from app.models import User
+
+        u = User(
+            name="Test",
+            city="Pune",
+            locality="City Center",
+            address="City Center, Pune",
+            lat=18.5204,
+            lng=73.8567,
+            diet="nonveg",
+            allergens=[],
+            default_budget=500,
+            is_eval_user=True,
+        )
+        s.add(u)
+        await s.flush()
+        cs = ChatSession(user_id=u.id, extra_allergens=[])
+        s.add(cs)
+        await s.flush()
+
+        async def on_tool(evt: dict[str, Any]) -> None:
+            streamed_events.append(evt["tool_name"])
+
+        res = await runner.run_turn(
+            db=s,
+            user=user_to_principal(u),
+            chat_session=cs,
+            message="chicken biryani for two",
+            on_tool=on_tool,
+        )
+
+    assert seen_tools_arg_counts == [9, 0]
+    assert streamed_events == ["search_dishes"]
+    assert "0 chicken biryani" in res["reply"]
+
+
 async def test_auth_signup_login_ratelimit_logout_revocation() -> None:
     store = _build_store()
     app = _make_app(store, login_limit=2)

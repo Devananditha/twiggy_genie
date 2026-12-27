@@ -745,16 +745,63 @@ def create_app(
             await db.flush()
 
         async def _sse_gen() -> AsyncIterator[str]:
-            result = await genie.run_turn(
-                db=db,
-                user=current_user,
-                chat_session=chat_session,
-                message=payload.message,
-                input_mode=payload.input_mode,
-            )
-            for tool_evt in result.get("tool_trace", []):
-                yield f"event: tool\ndata: {json.dumps(tool_evt)}\n\n"
-            yield f"event: final\ndata: {json.dumps(result)}\n\n"
+            queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
+
+            async def _on_tool(tool_evt: dict[str, Any]) -> None:
+                await queue.put({"event": "tool", "data": tool_evt})
+
+            async def _run() -> None:
+                try:
+                    result = await genie.run_turn(
+                        db=db,
+                        user=current_user,
+                        chat_session=chat_session,
+                        message=payload.message,
+                        input_mode=payload.input_mode,
+                        on_tool=_on_tool,
+                    )
+                    await queue.put({"event": "final", "data": result})
+                except Exception as exc:
+                    await queue.put(
+                        {
+                            "event": "final",
+                            "data": {
+                                "session_id": str(chat_session.id),
+                                "reply": f"Sorry, something went wrong: {type(exc).__name__}",
+                                "provider_used": None,
+                                "model_used": None,
+                                "failover_used": False,
+                                "fallback_mode": True,
+                                "tool_trace": [],
+                                "effective_constraints": {
+                                    "diet": current_user.diet,
+                                    "allergens": list(current_user.allergens),
+                                    "budget": current_user.default_budget,
+                                    "safety_note": "",
+                                },
+                                "pending_confirmation_id": chat_session.pending_confirmation_id,
+                                "high_value_stage": chat_session.high_value_stage,
+                                "order": None,
+                            },
+                        }
+                    )
+                finally:
+                    await queue.put(None)
+
+            task = asyncio.create_task(_run())
+            try:
+                while True:
+                    item = await queue.get()
+                    if item is None:
+                        break
+                    yield f"event: {item['event']}\ndata: {json.dumps(item['data'])}\n\n"
+            finally:
+                if not task.done():
+                    task.cancel()
+                    try:
+                        await task
+                    except asyncio.CancelledError:
+                        pass
 
         return StreamingResponse(
             _sse_gen(),

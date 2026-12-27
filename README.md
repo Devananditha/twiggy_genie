@@ -144,10 +144,11 @@ Use the **Quick Demo Profile** button in the web app (mints an isolated eval tok
 - **M4** Transactional checkout & concurrency (`FOR UPDATE` user-row locking, single-use `confirmation_id`, `cart_hash`, `> ₹2,000` dual confirmation, idempotent `add_to_cart`/`place_order`, 100s Demo-Speed SSE lifecycle): **Done**
 - **M5** Genie Web App (Next.js 15 App Router, `fetch` `ReadableStream` SSE chat & tracker, collapsible tool-call pills, `"Why this dish"` badges, safe GFM table & markdown renderer, one-click replace-cart conflict banner, stale-error cleanup, non-LLM manual browse/checkout fallback): **Done**
 - **M6** Reproducible 40-intent eval harness (`evals/run_eval.py`), 12-case Promptfoo red-team comparison suite (`evals/promptfoo/`), & GitHub Actions CI (`pytest` + `next build` + `gitleaks`): **Done (live Render run verified Dec 27: `36/40 = 90.0%`, `0` violations, `2` outage fallbacks honestly failed)**
-- **G1** SSE replies + collapsible tool-call trace (and optional redacted **LangSmith** tracing via `LANGCHAIN_TRACING_V2=true` + UI trace link): **Partial/Done** *(currently emits tool events and final reply at turn end rather than token-by-token streaming)*
+- **G1** Real-time per-tool SSE streaming (`/api/chat/stream` streams each `event: tool` via `asyncio.Queue` as soon as it completes) + collapsible tool-call trace + optional redacted **LangSmith** tracing (`LANGCHAIN_TRACING_V2=true` + UI trace link): **Done** *(tool events stream live; final reply text emits at turn completion)*
 - **G2** `"Order your usual"` (past orders re-checked against live profile safety rules): **Done**
 - **G3** Live SSE order tracker (`demo_speed_100s` in the right-hand cart/tracker panel): **Partial/Done**
 - **Bonus — Hinglish:** Avoidance & diet extraction (`moongfali`, `doodh`, `shakahari`, `bina`, `mat dalna`, Devanagari) + affirmative words (`"haan"`, `"kar do"`): **Done**
+- **Bonus — Time-of-day suggestions:** IST meal-slot starter prompts (`Morning`, `Lunch`, `Evening Snacks`, `Dinner & Late Night`) in `ChatPanel.tsx`: **Done**
 - **Bonus — Voice ordering:** *Deferred (voice transcript auto-confirm explicitly blocked for safety).*
 
 ---

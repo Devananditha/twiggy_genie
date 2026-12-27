@@ -118,3 +118,16 @@ Sanitized record of AI-assisted engineering sessions. No secrets, tokens, or dat
   - Full hardened 40-intent live eval against Render (`evals/results.json`): **`36/40 (90.0%)`**, **`0` violations**, `2` outage fallbacks honestly failed (`#17`, `#31`), `{'gemini': 23, 'groq': 8, 'deterministic': 7, 'fallback_outage': 2}`, avg tool calls `2.60`, avg latency `8360.1 ms` (down from `23019.8 ms`), est. cost `$0.0179`, `3/3` extra scenarios PASS.
 - **Docs Updated:** Recorded live URLs, live `curl`/MCP client snippet, and fresh Dec 27 eval numbers in `README.md`.
 
+## Session 9 — 2026-12-27 (~19:30 IST) — Option 1 Polish Sprint (G1 Live Streaming, #2/#29 Fixes, Time-of-Day Bonus)
+- **Assistant:** Antigravity (AI coding assistant)
+- **Changes:**
+  - `backend/app/agent.py`:
+    - Added `_clean_dish_query()` (Genie-only; strips pure descriptor words like `light`, `lunch`, `dinner`, `spicy`, `veg`, `jain`, `food` while preserving specific dish terms like `paneer biryani`, `chicken biryani`, `prawn curry`, `egg fried rice`) and strengthened prompt rules 6 & 8 (never suggest out-of-catalog restaurants; retry once with `query` omitted on `0` hits).
+    - Forced a `tools=[]` final summary call when `MAX_TOOL_CALLS_PER_TURN` is reached so users always get a grounded answer instead of a generic placeholder (addresses eval `#29`).
+    - Added 1 short `1.5s` retry on transient HTTP `429`/`503` in `GeminiProvider` before failing over to Groq (reduces `#17`/`#31` outages).
+    - Added `ContextVar`-backed `on_tool` callback firing immediately after each completed tool call (both deterministic `prepare_turn` and LLM `_node_execute_tools`).
+  - `backend/app/main.py`: Rewrote `/api/chat/stream` with `asyncio.Queue` + background task to stream each `event: tool` live as soon as the tool finishes, cancelling cleanly on disconnect.
+  - `frontend/src/components/ChatPanel.tsx`: Added IST time-of-day meal-slot starter chips (`Morning`, `Lunch`, `Evening Snacks`, `Dinner & Late Night`, hydration-safe via `useEffect`).
+  - `backend/tests/test_day3_auth_and_agent.py`: Added tests for `_clean_dish_query`, `tools=[]` cap-summary enforcement, and live `on_tool` callback firing.
+- **Verification:** `pytest -v` → **`40 passed, 1 skipped in 12.15s`**; `frontend` `npm run build` → clean (`/` `14.2 kB`, First Load JS `117 kB`).
+
