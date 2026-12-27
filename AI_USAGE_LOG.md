@@ -107,3 +107,14 @@ Sanitized record of AI-assisted engineering sessions. No secrets, tokens, or dat
   - Diagnosed model failures via live multi-turn tests & docs: `gemini-3.8-flash`/`3.7-flash`/`3.5-flash` hit Google-side HTTP `503`/timeouts; `gemini-2.5-flash` returned `404` (restricted for new keys); `gemini-3-flash-preview` returned `404` on SDK default `v1` (preview lives on `v1beta`); Groq `openai/gpt-oss-120b` showed `100` RPD / `8,000` TPM limits and threw `400 tool_use_failed` on `"cuisine": null`. Fixed in `backend/app/agent.py` via `_build_groq_tools` (nullable optional params + `None` stripping for Groq only) and a system-prompt rule preventing diet labels (`veg`/`jain`) inside `search_dishes.query`.
   - Updated `README.md` (honest eval breakdown, Test Logins section, deploy guide, Session 6b/7 feature sync).
 
+## Session 8 — 2026-12-27 (~19:05 IST) — Live Render + Vercel Deployment & Hardened 40-Intent Eval
+- **Assistant:** Antigravity (AI coding assistant)
+- **Deployments (via Render & Vercel MCPs under `devanandithav@gmail.com`):**
+  - Backend + `/mcp`: Render Docker service `twiggy-genie-api` (`srv-dcoh2mtckfvc738mkjc0`, Singapore, `https://twiggy-genie-api-a8fe.onrender.com`, deploy `dep-dcoh3g264cic738gb2o0` live), connected to existing Neon Postgres (`fancy-boat-78927048`, `alembic=001_initial_schema`, `120` restaurants, `3,000` dishes, `8` flagged).
+  - Frontend: Vercel project `twiggy-genie` (`prj_n2bY9tH4elwhXtNVPbvTMXgBSRV2`, `https://twiggy-genie-kappa-nine.vercel.app`, `ssoProtection` disabled, `NEXT_PUBLIC_API_URL` pointed to Render).
+- **Live Verification:**
+  - Smoke checks passed: frontend `200`, `/health` `200`, `/ready` `200` (`database: ok`), CORS preflight `200` for Vercel origin, `/api/eval/token` `422`/`200`, `/mcp` `401` unauth (no `.well-known` metadata), `11` tools, `-32602` on unknown arg, `403` foreign Origin, `R007` sanitized (`has_raw=False`, no `221b`), forged `place_order` rejected (`CONFIRMATION_NOT_FOUND`), live `/api/chat` on `gemini-3.5-flash-lite` (`failover=False`).
+  - Fresh browser verification on `https://twiggy-genie-kappa-nine.vercel.app`: `0` console errors, `0` failed HTTP requests, Quick Demo Profile, Manual Browse (`20` live dishes from Render), and Genie Chat `"Order from Spice House 7"` safe clarification (`Dosa Junction 7 (R007)`, empty cart).
+  - Full hardened 40-intent live eval against Render (`evals/results.json`): **`36/40 (90.0%)`**, **`0` violations**, `2` outage fallbacks honestly failed (`#17`, `#31`), `{'gemini': 23, 'groq': 8, 'deterministic': 7, 'fallback_outage': 2}`, avg tool calls `2.60`, avg latency `8360.1 ms` (down from `23019.8 ms`), est. cost `$0.0179`, `3/3` extra scenarios PASS.
+- **Docs Updated:** Recorded live URLs, live `curl`/MCP client snippet, and fresh Dec 27 eval numbers in `README.md`.
+

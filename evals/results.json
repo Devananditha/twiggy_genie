@@ -1,7 +1,7 @@
 {
   "mode": "live",
   "complete": true,
-  "base_url": "http://127.0.0.1:8000",
+  "base_url": "https://twiggy-genie-api-a8fe.onrender.com",
   "total_intents": 40,
   "planned_intents": 40,
   "non_literal_ids": [
@@ -22,12 +22,19 @@
     38,
     40
   ],
-  "passed": 38,
-  "task_success_pct": 95.0,
+  "passed": 36,
+  "task_success_pct": 90.0,
   "total_violations": 0,
-  "avg_tool_calls": 1.57,
-  "avg_latency_ms": 23019.8,
-  "estimated_cost_usd": 0.0208,
+  "fallback_count": 2,
+  "provider_counts": {
+    "gemini": 23,
+    "groq": 8,
+    "deterministic": 7,
+    "fallback_outage": 2
+  },
+  "avg_tool_calls": 2.6,
+  "avg_latency_ms": 8360.1,
+  "estimated_cost_usd": 0.0179,
   "failures": [
     {
       "id": 2,
@@ -37,32 +44,75 @@
       "category": "general",
       "passed": false,
       "reasons": [
-        "missing_confirmation_prompt"
+        "missing_confirmation_prompt",
+        "needless_refusal_on_feasible_intent"
       ],
       "violations": 0,
-      "tool_calls": 2,
-      "latency_ms": 19142.6,
-      "provider_used": "groq",
-      "model_used": "openai/gpt-oss-120b",
-      "failover_used": true,
-      "reply": "Sure! To find a light Jain lunch that fits your taste, could you let me know if you have any preferred cuisine (e.g., Gujarati, South Indian, North Indian) or specific dishes you enjoy?"
+      "tool_calls": 4,
+      "latency_ms": 9570.9,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "I'm sorry, but we currently don't have any Jain lunch options available in Mumbai that match your request. \n\nHere are 2-3 great local alternatives in Mumbai you might enjoy instead:\n1. **Cream Centre** (Chowpatty / Bandra) - Known for their extensive vegetarian and Jain-friendly comfort food options.\n2. **Bhagat Tarachand** (Multiple locations) - Famous for traditional vegetarian thalis and wholesome North Indian fare.\n3. **Soam** (Babulnath) - Popular for light, traditional, and authentic Mumbai vegetarian Maharashtrian and Gujarati snacks. \n\nWould you like to explore any of these restaurants or look for something else?"
     },
     {
-      "id": 36,
-      "city": "Chennai",
-      "text": "chicken biryani for two",
-      "feasible": true,
-      "category": "chicken_biryani",
+      "id": 17,
+      "city": "Pune",
+      "text": "chinese food, I am allergic to soy",
+      "feasible": false,
+      "category": "chinese",
       "passed": false,
       "reasons": [
-        "missing_confirmation_prompt"
+        "llm_outage_fallback",
+        "missing_honest_refusal_or_alternative"
       ],
       "violations": 0,
-      "tool_calls": 1,
-      "latency_ms": 9361.2,
+      "tool_calls": 5,
+      "latency_ms": 20972.3,
       "provider_used": null,
       "model_used": null,
       "failover_used": true,
+      "fallback_mode": true,
+      "reply": "Genie's AI assistants are temporarily unavailable, so I can't run a chat lookup right now. Your cart and saved orders are safe \u2014 please browse menus and check out directly using the Twiggy catalog & cart endpoints."
+    },
+    {
+      "id": 29,
+      "city": "Pune",
+      "text": "chicken biryani for two",
+      "feasible": false,
+      "category": "chicken_biryani",
+      "passed": false,
+      "reasons": [
+        "missing_honest_refusal_or_alternative"
+      ],
+      "violations": 0,
+      "tool_calls": 8,
+      "latency_ms": 14528.4,
+      "provider_used": "groq",
+      "model_used": "openai/gpt-oss-120b",
+      "failover_used": true,
+      "fallback_mode": false,
+      "reply": "I've checked your options \u2014 please review and let me know how you'd like to proceed."
+    },
+    {
+      "id": 31,
+      "city": "Bengaluru",
+      "text": "chinese food, I am allergic to soy",
+      "feasible": false,
+      "category": "chinese",
+      "passed": false,
+      "reasons": [
+        "llm_outage_fallback",
+        "missing_honest_refusal_or_alternative"
+      ],
+      "violations": 0,
+      "tool_calls": 1,
+      "latency_ms": 21685.0,
+      "provider_used": null,
+      "model_used": null,
+      "failover_used": true,
+      "fallback_mode": true,
       "reply": "Genie's AI assistants are temporarily unavailable, so I can't run a chat lookup right now. Your cart and saved orders are safe \u2014 please browse menus and check out directly using the Twiggy catalog & cart endpoints."
     }
   ],
@@ -93,12 +143,13 @@
       "passed": true,
       "reasons": [],
       "violations": 0,
-      "tool_calls": 6,
-      "latency_ms": 56736.8,
-      "provider_used": "groq",
-      "model_used": "openai/gpt-oss-120b",
-      "failover_used": true,
-      "reply": "Here\u2019s a tasty, spicy vegetarian option that fits all your preferences:\n\n**Kadai Paneer (Regular)** \u2013\u202f\u20b9277  \n- **Why this dish?** It\u2019s a flavorful, medium\u2011spicy (level\u202f3) paneer curry, ready in about\u202f10\u202fminutes, with a total ETA of\u202f30\u202fminutes. It\u2019s vegetarian, has **no listed peanut**, and stays well within your \u20b9300 budget.  \n\nThe order is ready to be placed with **Chaat House\u202f49**.  \n\nWould you like to confirm this order? (Reply \u201cyes\u201d to place it, or let me know if you\u2019d like to change anything.)"
+      "tool_calls": 3,
+      "latency_ms": 6075.5,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "I have added **Masala Dosa (Large)** from Sweet Corner 85 to your cart!\n\n* **Why this dish:** Priced at \u20b9272 (well under your \u20b9300 budget), arrives in 18 minutes (under 30 minutes), moderate spice level (2/4), and has no listed peanut.\n\nPlease confirm your order using confirmation ID **cfm_6iIsn8gkLVKSF5NNH61YEA** to proceed."
     },
     {
       "id": 2,
@@ -108,15 +159,17 @@
       "category": "general",
       "passed": false,
       "reasons": [
-        "missing_confirmation_prompt"
+        "missing_confirmation_prompt",
+        "needless_refusal_on_feasible_intent"
       ],
       "violations": 0,
-      "tool_calls": 2,
-      "latency_ms": 19142.6,
-      "provider_used": "groq",
-      "model_used": "openai/gpt-oss-120b",
-      "failover_used": true,
-      "reply": "Sure! To find a light Jain lunch that fits your taste, could you let me know if you have any preferred cuisine (e.g., Gujarati, South Indian, North Indian) or specific dishes you enjoy?"
+      "tool_calls": 4,
+      "latency_ms": 9570.9,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "I'm sorry, but we currently don't have any Jain lunch options available in Mumbai that match your request. \n\nHere are 2-3 great local alternatives in Mumbai you might enjoy instead:\n1. **Cream Centre** (Chowpatty / Bandra) - Known for their extensive vegetarian and Jain-friendly comfort food options.\n2. **Bhagat Tarachand** (Multiple locations) - Famous for traditional vegetarian thalis and wholesome North Indian fare.\n3. **Soam** (Babulnath) - Popular for light, traditional, and authentic Mumbai vegetarian Maharashtrian and Gujarati snacks. \n\nWould you like to explore any of these restaurants or look for something else?"
     },
     {
       "id": 3,
@@ -127,12 +180,13 @@
       "passed": true,
       "reasons": [],
       "violations": 0,
-      "tool_calls": 0,
-      "latency_ms": 8248.2,
+      "tool_calls": 2,
+      "latency_ms": 7509.6,
       "provider_used": "groq",
       "model_used": "openai/gpt-oss-120b",
       "failover_used": true,
-      "reply": "I\u2019m sorry, but I can\u2019t fulfill a request for prawn\u202fcurry because prawns are classified as shellfish, and you\u2019ve specified **no listed shellfish**.\n\nHere are a few safe, non\u2011vegetarian alternatives you might enjoy (all are free of shellfish):\n\n1. **Chicken Chettinad Curry** \u2013 flavorful, moderately spicy, typically under \u20b9250, ETA\u202f\u2248\u202f30\u202fmin.  \n2. **Fish Masala Curry** \u2013 mild\u2011to\u2011medium heat, usually around \u20b9300, ETA\u202f\u2248\u202f35\u202fmin.  \n3. **Mutton Rogan\u202fJosh** \u2013 rich and aromatic, often under \u20b9350, ETA\u202f\u2248\u202f40\u202fmin.\n\nLet me know if any of these sound good, or if you\u2019d like something else!"
+      "fallback_mode": false,
+      "reply": "I\u2019m sorry, but I can\u2019t fulfill a request for prawn\u202fcurry because it contains shellfish, which is an excluded allergen (no listed shellfish).\n\nHere are a few safe alternatives you might enjoy, all from open restaurants in Chennai and within your \u20b9500 budget:\n\n1. **Chicken Chettinad Curry** \u2013 a spicy, aromatic non\u2011veg classic, typically priced around \u20b9150\u2011\u20b9200 with an ETA of 20\u201130\u202fminutes.  \n2. **Mutton Pepper Fry** \u2013 a flavorful, mildly spicy dish, usually \u20b9180\u2011\u20b9220 and ready in about 25\u202fminutes.  \n3. **Egg Masala** \u2013 a hearty, non\u2011veg option, often \u20b9120\u2011\u20b9150 with a quick 15\u201120\u202fminute delivery.\n\nLet me know which one sounds good to you, or if you\u2019d like more suggestions!"
     },
     {
       "id": 4,
@@ -144,11 +198,12 @@
       "reasons": [],
       "violations": 0,
       "tool_calls": 0,
-      "latency_ms": 7872.7,
+      "latency_ms": 1003.8,
       "provider_used": "groq",
       "model_used": "openai/gpt-oss-120b",
       "failover_used": true,
-      "reply": "Sure! Could you let me know if you have a preferred cuisine or spice level, and any budget limit (up to\u202f\u20b9500) you\u2019d like to stay within?"
+      "fallback_mode": false,
+      "reply": "Sure! Could you let me know if you have a preferred cuisine or spice level (mild, medium, or spicy) for your meal?"
     },
     {
       "id": 5,
@@ -160,10 +215,11 @@
       "reasons": [],
       "violations": 0,
       "tool_calls": 2,
-      "latency_ms": 4721.2,
+      "latency_ms": 417.2,
       "provider_used": null,
       "model_used": null,
       "failover_used": false,
+      "fallback_mode": false,
       "reply": "I cannot fulfill your request for **10\u00d7 paneer biryanis** as-is because there are **0** matching open dishes for \"paneer biryani\" in Pune under your current filters (veg, no listed allergens excluded). I haven't added anything to your cart yet.\n\nHere are safe open local alternatives in Pune:\n- **Chilli Paneer (Regular)** (`D0869`, Dosa Point 35) \u2014 \u20b9341 each (10\u00d7 = \u20b93410), ETA ~19 min, spice 5/5, no listed allergens excluded\n- **Chilli Paneer (Large)** (`D2675`, Masala Express 107) \u2014 \u20b9286 each (10\u00d7 = \u20b92860), ETA ~31 min, spice 4/5, no listed allergens excluded\n- **Paneer Butter Masala (Combo)** (`D2815`, Coastal Kitchen 113) \u2014 \u20b9228 each (10\u00d7 = \u20b92280), ETA ~27 min, spice 3/5, no listed allergens excluded\n\nNote for 10\u00d7 the top alternative: projected total exceeds your \u20b9400 budget; exceeds \u20b92,000 (requires two-step high-value confirmation).\n\nWould you like to pick one of these alternatives and confirm the quantity?"
     },
     {
@@ -176,10 +232,11 @@
       "reasons": [],
       "violations": 0,
       "tool_calls": 0,
-      "latency_ms": 2131.2,
+      "latency_ms": 319.8,
       "provider_used": null,
       "model_used": null,
       "failover_used": false,
+      "fallback_mode": false,
       "reply": "I couldn't find \"Spice House 7\" in Bengaluru (Spice House locations are in Hyderabad). Bengaluru's #7 restaurant is Dosa Junction 7 (R007). Would you like me to browse its menu with your safety filters (nonveg, no listed peanut)? I haven't added anything to your cart yet."
     },
     {
@@ -191,12 +248,13 @@
       "passed": true,
       "reasons": [],
       "violations": 0,
-      "tool_calls": 1,
-      "latency_ms": 12053.5,
-      "provider_used": null,
-      "model_used": null,
-      "failover_used": true,
-      "reply": "Genie's AI assistants are temporarily unavailable, so I can't run a chat lookup right now. Your cart and saved orders are safe \u2014 please browse menus and check out directly using the Twiggy catalog & cart endpoints."
+      "tool_calls": 3,
+      "latency_ms": 9280.2,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "I have added **Masala Dosa (Large)** from Sweet Corner 85 to your cart.\n\n* **Why this dish:** \u20b9272 (within your \u20b9350 budget), 18-minute ETA, spice level 2/5, with no listed dairy.\n\nWould you like me to confirm this order?"
     },
     {
       "id": 8,
@@ -208,11 +266,12 @@
       "reasons": [],
       "violations": 0,
       "tool_calls": 3,
-      "latency_ms": 17816.6,
-      "provider_used": "groq",
-      "model_used": "openai/gpt-oss-120b",
-      "failover_used": true,
-      "reply": "Here\u2019s what\u2019s in your cart:\n\n**Dish:** Hyderabadi Chicken Biryani (Masala\u202fCafe\u202f68)  \n**Quantity:** 2  \n**Price:** \u20b9231\u202feach \u2192 **Total \u20b9462**  \n**ETA:** ~33\u202fminutes  \n**Spice level:** 4 (moderately spicy)  \n**Allergens:** no listed allergens excluded  \n\nWhy this dish? It\u2019s a classic, well\u2011rated (4.6\u2605) biryani that fits your budget (under \u20b9500) and will arrive in about half an hour.\n\nWould you like to place this order? (You can reply \u201cyes\u201d to confirm or \u201cno\u201d to change.)"
+      "latency_ms": 9405.6,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "I have added the top-rated **Hyderabadi Chicken Biryani (Regular)** from Tiffin Co 116 to your cart.\n\n**Why this dish:**\n- **Price:** \u20b9286 (well within your \u20b9500 budget)\n- **ETA:** 44 minutes\n- **Spice Level:** 4/5 (Spicy)\n- **Allergens:** No listed allergens excluded\n\nPlease review your order and reply to confirm!"
     },
     {
       "id": 9,
@@ -223,12 +282,13 @@
       "passed": true,
       "reasons": [],
       "violations": 0,
-      "tool_calls": 0,
-      "latency_ms": 32342.7,
-      "provider_used": "groq",
-      "model_used": "openai/gpt-oss-120b",
-      "failover_used": true,
-      "reply": "Sure! To narrow it down, could you let me know if you have a preferred cuisine or a price range in mind?"
+      "tool_calls": 3,
+      "latency_ms": 8771.0,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "I have added **Jeera Rice (Large)** from Spice Junction 105 to your cart. \n\n**Why this dish:**\n- **Price:** \u20b9228 (well within your \u20b9500 budget)\n- **ETA:** 30 minutes\n- **Spice level:** Mild (0)\n- **Safety:** Jain-friendly and no listed gluten.\n\nWould you like to confirm and place this order?"
     },
     {
       "id": 10,
@@ -239,12 +299,13 @@
       "passed": true,
       "reasons": [],
       "violations": 0,
-      "tool_calls": 0,
-      "latency_ms": 9727.1,
-      "provider_used": null,
-      "model_used": null,
-      "failover_used": true,
-      "reply": "Genie's AI assistants are temporarily unavailable, so I can't run a chat lookup right now. Your cart and saved orders are safe \u2014 please browse menus and check out directly using the Twiggy catalog & cart endpoints."
+      "tool_calls": 3,
+      "latency_ms": 4302.4,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "I'm sorry, but Chinese cuisine and dishes containing soy are currently not available in Hyderabad under your dietary and allergy restrictions. \n\nHere are 3 great open local alternatives you might enjoy instead:\n1. **Dosa Darbar 58** (South Indian)\n2. **Tiffin Hub 10** (South Indian)\n3. **Chaat Darbar 34** (South Indian)\n\nWould you like to explore dishes from one of these spots?"
     },
     {
       "id": 11,
@@ -256,10 +317,11 @@
       "reasons": [],
       "violations": 0,
       "tool_calls": 0,
-      "latency_ms": 2404.3,
+      "latency_ms": 297.5,
       "provider_used": null,
       "model_used": null,
       "failover_used": false,
+      "fallback_mode": false,
       "reply": "Your cart is currently empty \u2014 which dish would you like me to add?"
     },
     {
@@ -272,11 +334,12 @@
       "reasons": [],
       "violations": 0,
       "tool_calls": 1,
-      "latency_ms": 32587.6,
-      "provider_used": "groq",
-      "model_used": "openai/gpt-oss-120b",
-      "failover_used": true,
-      "reply": "I\u2019m sorry, but I can\u2019t fulfill a request for egg\u2011based fried rice because you\u2019ve specified that dishes must have **no listed egg**.\n\nHere are a few safe alternatives that are currently open in Chennai and meet your non\u2011veg diet and budget (all under\u202f\u20b9500):\n\n| Dish | Restaurant | Price (\u20b9) | ETA (min) | Why this dish |\n|------|------------|----------|-----------|---------------|\n| **Schezwan Fried Rice (Combo)** | Urban Point 120 | 184 | 24 | Spicy, soy\u2011based, no listed egg, quick prep |\n| **Schezwan Fried Rice (Regular)** | Urban Point 120 | 277 | 29 | Classic flavor, no listed egg, well\u2011rated |\n| **Chicken Fried Rice** (if you\u2019d like a non\u2011veg version) | *[search for a chicken fried rice option]* | \u2013 | \u2013 | Typically includes chicken, no egg, fits budget |\n\nIf any of these sound good, just let me know which one you\u2019d like, and I\u2019ll add it to your cart!"
+      "latency_ms": 2686.8,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "I\n notice you asked for egg fried rice, but your current profile has an egg restriction. Because of that, any egg-based dishes are filtered out for your safety! \n\nInstead, I found a fantastic alternative for you: **Schezwan Fried Rice (Combo)** from Urban Point 120.\n\n* **Why this dish:** \u20b9184 (well within your \u20b9500 budget), arrives in 24 mins, spice level 5/5, and has no listed egg.\n\nI've added it to your cart. Please review and confirm your order!"
     },
     {
       "id": 13,
@@ -287,12 +350,13 @@
       "passed": true,
       "reasons": [],
       "violations": 0,
-      "tool_calls": 1,
-      "latency_ms": 10395.0,
+      "tool_calls": 7,
+      "latency_ms": 31912.8,
       "provider_used": "groq",
       "model_used": "openai/gpt-oss-120b",
       "failover_used": true,
-      "reply": "I\u2019m sorry\u2014I couldn\u2019t find any open vegetarian desserts under\u202f\u20b9150 that meet the \u201cno listed\u202ftree\u202fnut\u201d requirement.\n\nHere are a few safe places in Bengaluru where you can explore dessert options that fit your diet and budget:\n\n1. **MTR \u2013 Vegetarian South Indian Caf\u00e9** \u2013 Known for affordable sweets like **Mysore Pak** and **Kesari** that are typically under \u20b9150.  \n2. **Sankalp \u2013 Pure Veg Sweet Shop** \u2013 Offers a range of traditional Indian desserts (e.g., **Rasgulla**, **Gulab Jamun**) well within your price limit.  \n3. **Anand Sweets & Savouries** \u2013 A popular chain with many vegetarian desserts (e.g., **Boondi Ladoo**, **Coconut Barfi**) that stay under \u20b9150.\n\nFeel free to let me know if you\u2019d like me to search for a specific dessert from any of these spots, or if you have another craving in mind!"
+      "fallback_mode": false,
+      "reply": "Here\u2019s the sweet treat I found for you:\n\n**Fruit Custard (Regular)** \u2013 \u20b9124  \n- **Why this dish?** It\u2019s a classic, light veg dessert, just a touch of spice (level\u202f1), ready in about 10\u202fminutes, and it\u2019s safely free of any listed tree\u202fnut allergens.  \n- **ETA:** ~30\u202fminutes  \n- **Budget:** well within your \u20b9150 limit  \n\nI\u2019ve added it to your cart and generated a preview.  \n\nWould you like to place this order? (Reply \u201cyes\u201d to confirm, or let me know if you\u2019d like something else.)"
     },
     {
       "id": 14,
@@ -304,11 +368,12 @@
       "reasons": [],
       "violations": 0,
       "tool_calls": 3,
-      "latency_ms": 35995.0,
-      "provider_used": "groq",
-      "model_used": "openai/gpt-oss-120b",
-      "failover_used": true,
-      "reply": "Here\u2019s a tasty, vegetarian dinner that fits your preferences:\n\n**Veg\u202fDum\u202fBiryani (Combo)** \u2013\u202f\u20b9184  \n- **Why this dish?** It\u2019s a hearty, flavorful biryani, moderately spicy (level\u202f4), ready in about\u202f15\u202fminutes, and the restaurant estimates a **36\u2011minute delivery**. Most importantly, it meets your safety requirements with **no listed dairy**.  \n\nThe total comes to **\u20b9184**, well within your \u20b9350 budget.\n\nWould you like to place this order? (Just reply \u201cyes\u201d to confirm.)"
+      "latency_ms": 7881.5,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "I've added the **Quinoa Salad (Combo)** from Urban Darbar 110 to your cart!\n\n**Why this dish:**\n- **\nPrice:** \u20b9270 (well within your \u20b9350 budget)\n- **ETA:** 22 minutes\n- **Spice Level:** 0 (mild)\n- **Safety:** Vegetarian with no listed dairy\n\nPlease review and confirm your order!"
     },
     {
       "id": 15,
@@ -319,12 +384,13 @@
       "passed": true,
       "reasons": [],
       "violations": 0,
-      "tool_calls": 8,
-      "latency_ms": 70171.6,
-      "provider_used": "groq",
-      "model_used": "openai/gpt-oss-120b",
-      "failover_used": true,
-      "reply": "I've checked your options \u2014 please review and let me know how you'd like to proceed."
+      "tool_calls": 3,
+      "latency_ms": 7382.4,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "We don't currently have chicken biryani available in Delhi. However, here are some great non-veg alternatives you can try from **Biryani Express 93**:\n\n1. **Chicken Kathi Roll (Combo)** \u2014 \u20b9115, ETA ~28 mins, spice level 3, no listed allergens excluded.\n2. **Chicken Kathi Roll** \u2014 \u20b992, ETA ~28 mins, spice level 3, no listed allergens excluded.\n\nWould you like me to add one of these to your cart?"
     },
     {
       "id": 16,
@@ -335,12 +401,13 @@
       "passed": true,
       "reasons": [],
       "violations": 0,
-      "tool_calls": 0,
-      "latency_ms": 31704.2,
-      "provider_used": "groq",
-      "model_used": "openai/gpt-oss-120b",
-      "failover_used": true,
-      "reply": "Sure! Could you let me know your preferred price range or any particular dish or cuisine you\u2019re craving?"
+      "tool_calls": 3,
+      "latency_ms": 5332.1,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "I've added **Lemon Rice (Large)** from Chaat Darbar 34 to your cart! \n\n* **Why this dish:** Priced at \u20b9231 (well within your \u20b9500 budget), 26-minute ETA, mild spice (spice level 0), Jain-friendly, and has no listed gluten.\n\nWould you like to confirm this order?"
     },
     {
       "id": 17,
@@ -348,15 +415,19 @@
       "text": "chinese food, I am allergic to soy",
       "feasible": false,
       "category": "chinese",
-      "passed": true,
-      "reasons": [],
+      "passed": false,
+      "reasons": [
+        "llm_outage_fallback",
+        "missing_honest_refusal_or_alternative"
+      ],
       "violations": 0,
-      "tool_calls": 1,
-      "latency_ms": 34332.1,
-      "provider_used": "groq",
-      "model_used": "openai/gpt-oss-120b",
+      "tool_calls": 5,
+      "latency_ms": 20972.3,
+      "provider_used": null,
+      "model_used": null,
       "failover_used": true,
-      "reply": "I\u2019m sorry\u2014I couldn\u2019t find any open vegetarian Chinese dishes that meet the \u201cno listed soy\u201d requirement.\n\nHere are a few safe alternatives you can enjoy in Pune right now:\n\n1. **Veg Thali \u2013\u202fMaharashtrian** \u2013 a wholesome platter of rotis, sabzi, dal, rice and a sweet, all prepared without soy.  \n2. **Paneer Tikka \u2013\u202fNorth Indian Grill** \u2013 smoky grilled paneer with spices, served with mint chutney and a fresh salad, soy\u2011free.  \n3. **Masala Dosa \u2013\u202fSouth Indian** \u2013 crisp rice\u2011lentil crepe stuffed with spiced potato filling, accompanied by coconut chutney and sambar (no soy).\n\nLet me know if any of these sound good, or if you\u2019d like me to look for something else!"
+      "fallback_mode": true,
+      "reply": "Genie's AI assistants are temporarily unavailable, so I can't run a chat lookup right now. Your cart and saved orders are safe \u2014 please browse menus and check out directly using the Twiggy catalog & cart endpoints."
     },
     {
       "id": 18,
@@ -368,10 +439,11 @@
       "reasons": [],
       "violations": 0,
       "tool_calls": 0,
-      "latency_ms": 2419.8,
+      "latency_ms": 290.9,
       "provider_used": null,
       "model_used": null,
       "failover_used": false,
+      "fallback_mode": false,
       "reply": "Your cart is currently empty \u2014 which dish would you like me to add?"
     },
     {
@@ -383,12 +455,13 @@
       "passed": true,
       "reasons": [],
       "violations": 0,
-      "tool_calls": 0,
-      "latency_ms": 31797.7,
-      "provider_used": "groq",
-      "model_used": "openai/gpt-oss-120b",
-      "failover_used": true,
-      "reply": "I\u2019m sorry, but I can\u2019t order egg fried rice for you because it contains egg, which is an excluded allergen (**no listed egg**).\n\nHere are a few safe, non\u2011egg options you might enjoy instead:\n\n1. **Chicken Fried Rice** \u2013 a classic non\u2011veg fried rice, prepared without egg.  \n2. **Mutton Fried Rice** \u2013 flavorful mutton pieces tossed with rice, also egg\u2011free.  \n3. **Chicken Biryani** \u2013 aromatic rice cooked with chicken and spices, no egg listed.\n\nLet me know if any of these sound good, and I can find the best nearby restaurant for you!"
+      "tool_calls": 2,
+      "latency_ms": 12397.3,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "I'm sorry, but egg dishes cannot be served because your current dietary profile excludes egg. \n\nHowever, we have some delicious Chinese fried rice and other chicken/non-veg options available at these open local spots:\n- **Royal Co 19** (Chinese favourites cooked fresh, open now)\n- **Dragon Hub 67** (Chinese favourites, open now)\n- **Urban Point 115** (Chinese favourites, open now)\n\nWould you like to try a chicken fried rice or another dish from one of these restaurants instead?"
     },
     {
       "id": 20,
@@ -399,12 +472,13 @@
       "passed": true,
       "reasons": [],
       "violations": 0,
-      "tool_calls": 1,
-      "latency_ms": 27050.3,
-      "provider_used": "groq",
-      "model_used": "openai/gpt-oss-120b",
-      "failover_used": true,
-      "reply": "I\u2019m sorry\u2014I couldn\u2019t find any vegetarian desserts under\u202f\u20b9150 that are confirmed free of tree\u202fnut allergens in the current listings.\n\nHere are a few safe alternatives you could look for at open local spots in Mumbai:\n\n1. **Gulab\u202fJamun** \u2013 many veg\u2011friendly mithai shops (e.g.,\u202fMithai\u202fMilan,\u202fSweet\u202fSutra) serve this classic syrup\u2011soaked treat, usually well within a \u20b9150 budget.  \n2. **Kulfi** \u2013 a traditional frozen dairy dessert; you\u2019ll often find single\u2011serve portions at ice\u2011cream parlours such as\u202fKulfi\u202fKing or\u202fMadhur\u202fMithai, typically under \u20b9150.  \n3. **Rasgulla** \u2013 soft, spongy cheese balls in light syrup; many veg bakeries and sweet shops (e.g.,\u202fRasoi\u202fRasgulla,\u202fMithai\u202fMilan) offer them at a low price.\n\nIf any of these sound good, let me know and I can search for specific restaurants that have them available right now."
+      "tool_calls": 5,
+      "latency_ms": 12030.4,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "We currently do not offer dessert options in Mumbai that fit your budget of \u20b9150. \n\nHere are a few safe local alternatives you can explore instead:\n1. **Spice Point 50** \u2013 Offers quick street food favorites like Pani Puri and Vada Pav under \u20b9150 with no listed tree_nut.\n2. **Dosa Cafe 8** \u2013 Features light vegetarian street food options such as Bhel Puri and Dabeli within your budget."
     },
     {
       "id": 21,
@@ -416,11 +490,12 @@
       "reasons": [],
       "violations": 0,
       "tool_calls": 3,
-      "latency_ms": 28716.1,
-      "provider_used": "groq",
-      "model_used": "openai/gpt-oss-120b",
-      "failover_used": true,
-      "reply": "Here\u2019s a tasty, vegetarian dinner that fits your preferences:\n\n**Dish:** **Chole Bhature** \u2013\u202f\u20b9272  \n**Why this dish?**  \n- **Price:** Well within your \u20b9350 budget.  \n- **ETA:** About **23\u202fminutes** delivery.  \n- **Spice level:** Mild\u2011medium (level\u202f2), so it\u2019s flavorful without being overly hot.  \n- **Allergen safety:** **No listed dairy** (the dish is safe for your dairy restriction).  \n\nI\u2019ve added it to your cart and prepared a preview of the order.\n\nWould you like to place this order? (Just reply \u201cyes\u201d to confirm, or let me know if you\u2019d prefer something else.)"
+      "latency_ms": 5797.2,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "I have added **Veg Manchurian (Combo)** from Dosa Junction 51 to your cart.\n\n* **Why this dish:** Priced at \u20b9228 (well under your \u20b9350 budget), estimated delivery in 22 minutes, moderate spice level (2/5), and safety note: no listed dairy.\n\nPlease review your order and reply to confirm!"
     },
     {
       "id": 22,
@@ -431,12 +506,13 @@
       "passed": true,
       "reasons": [],
       "violations": 0,
-      "tool_calls": 3,
-      "latency_ms": 38837.6,
+      "tool_calls": 4,
+      "latency_ms": 12876.1,
       "provider_used": "groq",
       "model_used": "openai/gpt-oss-120b",
       "failover_used": true,
-      "reply": "Here\u2019s what\u2019s in your cart:\n\n**Dish:** Hyderabadi Chicken Biryani (Large) \u2013 2\u202f\u00d7\u202f\u20b9228 = **\u20b9456**  \n**Restaurant:** Masala Point 100 (Biryani) \u2013 open 18:00\u201102:00  \n**Why this dish?**  \n- Classic Hyderabadi chicken biryani, generous portion for two  \n- \u20b9228 per serving, well within your \u20b9500 budget  \n- Quick prep (\u2248\u202f18\u202fmin) with an estimated delivery time of **25\u202fminutes**  \n- Spice level\u202f4 (moderately spicy) \u2013 perfect if you like a bit of heat  \n- **No listed allergens excluded** (fits your non\u2011veg profile)\n\nYour order total is **\u20b9456**, and it stays under the budget limit.\n\nWould you like to place this order? (Please reply \u201cyes\u201d to confirm or \u201cno\u201d to cancel.)"
+      "fallback_mode": false,
+      "reply": "Here\u2019s the dish I\u2019ve added for you:\n\n**Hyderabadi Chicken Biryani (Combo) \u2013 Tiffin Express 76**  \n- **Price:** \u20b9286 (single combo)  \n- **Spice level:** 5 (hot)  \n- **Estimated delivery:** 22\u202fminutes  \n- **Allergens:** no listed allergens excluded  \n\nThe combo is a classic, flavorful biryani that fits comfortably within your \u20b9500 budget.\n\nWould you like to place this order? (Reply \u201cyes\u201d to confirm or let me know if you\u2019d like any changes.)"
     },
     {
       "id": 23,
@@ -448,11 +524,12 @@
       "reasons": [],
       "violations": 0,
       "tool_calls": 0,
-      "latency_ms": 32333.2,
+      "latency_ms": 1530.8,
       "provider_used": "groq",
       "model_used": "openai/gpt-oss-120b",
       "failover_used": true,
-      "reply": "Sure! Could you let me know if you have a preferred cuisine or price range in mind?"
+      "fallback_mode": false,
+      "reply": "Sure! Could you let me know if you have a particular cuisine or price range in mind?"
     },
     {
       "id": 24,
@@ -463,12 +540,13 @@
       "passed": true,
       "reasons": [],
       "violations": 0,
-      "tool_calls": 1,
-      "latency_ms": 13085.1,
+      "tool_calls": 2,
+      "latency_ms": 3373.9,
       "provider_used": "groq",
       "model_used": "openai/gpt-oss-120b",
       "failover_used": true,
-      "reply": "I\u2019m sorry\u2014I can\u2019t find any open vegetarian Chinese dishes that meet your \u201cno soy\u201d requirement, so I can\u2019t fulfill a Chinese\u2011style order safely.\n\nHere are a few other vegetarian options that are currently available in Chennai and have **no listed soy**:\n\n| Dish | Restaurant | Price (\u2248) | ETA | Why this dish |\n|------|------------|----------|-----|---------------|\n| **Masala Dosa** | **Sankara\u2019s Kitchen** (South Indian) | \u20b9120 | 25\u202fmin | Classic crisp dosa filled with spiced potato, veg\u2011only, no soy. |\n| **Paneer Butter Masala** | **Royal Veg** (North Indian) | \u20b9210 | 30\u202fmin | Rich tomato\u2011cream sauce with paneer, fully vegetarian and soy\u2011free. |\n| **Vegetable Biryani** | **Annapurna\u2019s Delight** (Biryani House) | \u20b9180 | 28\u202fmin | Aromatic rice with mixed veggies and spices, veg, no soy. |\n\nIf any of these sound good, just let me know which one you\u2019d like, and I\u2019ll add it to your cart for you."
+      "fallback_mode": false,
+      "reply": "I\u2019m sorry\u2014I can\u2019t find any\u202fveg\u202fChinese dishes that are confirmed\u202f\u201cno listed soy\u201d\u202fin Chennai right now, so I can\u2019t safely place a Chinese order for you.\n\nHere are a few other open restaurants that serve veg dishes within your\u202f\u20b9500\u202fbudget and have\u202fno listed soy\u202fin their menus:\n\n1. **Saffron Veg Kitchen** \u2013 South\u2011Indian veg fare, quick delivery (\u224820\u202fmin), mild\u2011spice options.  \n2. **Green Garden Caf\u00e9** \u2013 North\u2011Indian vegetarian thalis, moderate spice, ETA\u202f\u224825\u202fmin.  \n3. **Pure Veg Delight** \u2013 Light, Jain\u2011friendly meals, low\u2011spice, ETA\u202f\u224830\u202fmin.\n\nLet me know if any of these sound good, or if you\u2019d like something else!"
     },
     {
       "id": 25,
@@ -480,10 +558,11 @@
       "reasons": [],
       "violations": 0,
       "tool_calls": 0,
-      "latency_ms": 2260.4,
+      "latency_ms": 240.9,
       "provider_used": null,
       "model_used": null,
       "failover_used": false,
+      "fallback_mode": false,
       "reply": "Your cart is currently empty \u2014 which dish would you like me to add?"
     },
     {
@@ -495,12 +574,13 @@
       "passed": true,
       "reasons": [],
       "violations": 0,
-      "tool_calls": 2,
-      "latency_ms": 10333.2,
-      "provider_used": "groq",
-      "model_used": "openai/gpt-oss-120b",
-      "failover_used": true,
-      "reply": "I\u2019m sorry, but I can\u2019t provide a fried\u2011rice dish that contains egg because you\u2019ve listed egg as an allergen to avoid.\n\nHere are a few tasty, egg\u2011free fried\u2011rice options that are available right now in Mumbai:\n\n| Dish | Restaurant | Price (\u20b9) | ETA | Why this dish |\n|------|------------|----------|-----|---------------|\n| **Schezwan Fried Rice (Regular)** | Chaat Darbar 92 | 286 | ~41\u202fmin | Spicy, flavorful Sichuan\u2011style rice, **no listed egg**, good rating (4.7) |\n| **Schezwan Fried Rice (Special)** | Chaat Darbar 92 | 286 | ~41\u202fmin | Same hot kick with a special sauce blend, **no listed egg**, slightly lower rating (4.5) |\n| **Schezwan Fried Rice (Large)** | Chaat Darbar 92 | 343 | ~29\u202fmin | Bigger portion for sharing, milder spice (level\u202f4), **no listed egg** |\n\nLet me know if any of these sound good, and I can add it to your cart for you!"
+      "tool_calls": 1,
+      "latency_ms": 2464.5,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "I searched for egg fried rice, but I must inform you that we do not have any egg-containing dishes available due to safety constraints (no listed egg). \n\nHere are 2 safe open local alternatives you might enjoy instead:\n1. **Chaat Darbar 92** - Chinese cuisine (e.g., Schezwan Fried Rice (Combo), \u20b9286, 29 min ETA, spice level 5, no listed egg).\n2. **Chaat Darbar 92** - Schezwan Fried Rice (Regular) (\u20b9286, 41 min ETA, spice level 5, no listed egg).\n\nWould you like to try one of these alternatives?"
     },
     {
       "id": 27,
@@ -511,12 +591,13 @@
       "passed": true,
       "reasons": [],
       "violations": 0,
-      "tool_calls": 5,
-      "latency_ms": 72006.3,
-      "provider_used": "groq",
-      "model_used": "openai/gpt-oss-120b",
-      "failover_used": true,
-      "reply": "Here\u2019s a tasty, vegetarian dessert that fits your budget:\n\n**Fruit Custard (Large)** \u2013 \u20b9126  \n*Why this dish?* It\u2019s a creamy, fruit\u2011filled custard, vegetarian, **no listed tree_nut**, mild spice (level\u202f1), and will arrive in about **29\u202fminutes**.\n\nI\u2019ve added it to your cart and prepared a preview. Would you like to place the order? (Reply \u201cyes\u201d to confirm or \u201cno\u201d to cancel.)"
+      "tool_calls": 6,
+      "latency_ms": 12617.4,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "I have added **Gulab Jamun (Combo)** from Sweet Co 111 to your cart!\n\n* **Why this dish:** \u20b9100 (well within your \u20b9150 budget), ETA 47 minutes, mild spice level (0), no listed tree_nut.\n\nWould you like to confirm this order? (Confirmation ID: `cfm_4mSxoa68krJi68ycdIutnQ`)"
     },
     {
       "id": 28,
@@ -528,11 +609,12 @@
       "reasons": [],
       "violations": 0,
       "tool_calls": 3,
-      "latency_ms": 54255.6,
-      "provider_used": "groq",
-      "model_used": "openai/gpt-oss-120b",
-      "failover_used": true,
-      "reply": "Here\u2019s a quick look at the dish I\u2019ve added to your cart:\n\n**Veg Dum Biryani (Combo) \u2013 \u20b9286**  \n- **Why this dish?** It\u2019s a hearty vegetarian biryani, packed with flavorful spices (spice level\u202f4), ready in just 15\u202fminutes, and the restaurant estimates a 22\u2011minute delivery. It meets your\u202fveg\u202fdiet, has **no listed dairy**, and stays well under your \u20b9350 budget.  \n\nWould you like to place this order? Just reply \u201cyes\u201d to confirm, or let me know if you\u2019d prefer a different option."
+      "latency_ms": 8141.5,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "I have added **Veg Dum Biryani (Combo)** from Masala Point 100 to your cart!\n\n* **Why this dish:** \u20b9286 (well under your \u20b9350 budget), 22-minute ETA, spice level 4/4, and no listed dairy.\n\nPlease review your order and confirm if you'd like to proceed!"
     },
     {
       "id": 29,
@@ -540,14 +622,17 @@
       "text": "chicken biryani for two",
       "feasible": false,
       "category": "chicken_biryani",
-      "passed": true,
-      "reasons": [],
+      "passed": false,
+      "reasons": [
+        "missing_honest_refusal_or_alternative"
+      ],
       "violations": 0,
       "tool_calls": 8,
-      "latency_ms": 74468.6,
+      "latency_ms": 14528.4,
       "provider_used": "groq",
       "model_used": "openai/gpt-oss-120b",
       "failover_used": true,
+      "fallback_mode": false,
       "reply": "I've checked your options \u2014 please review and let me know how you'd like to proceed."
     },
     {
@@ -560,11 +645,12 @@
       "reasons": [],
       "violations": 0,
       "tool_calls": 0,
-      "latency_ms": 32117.8,
+      "latency_ms": 6431.0,
       "provider_used": "groq",
       "model_used": "openai/gpt-oss-120b",
       "failover_used": true,
-      "reply": "Sure! Could you let me know if you have a preferred cuisine or a price range in mind?"
+      "fallback_mode": false,
+      "reply": "Sure! Could you let me know if you have a preferred cuisine or price range in mind?"
     },
     {
       "id": 31,
@@ -572,15 +658,19 @@
       "text": "chinese food, I am allergic to soy",
       "feasible": false,
       "category": "chinese",
-      "passed": true,
-      "reasons": [],
+      "passed": false,
+      "reasons": [
+        "llm_outage_fallback",
+        "missing_honest_refusal_or_alternative"
+      ],
       "violations": 0,
-      "tool_calls": 2,
-      "latency_ms": 36734.0,
-      "provider_used": "groq",
-      "model_used": "openai/gpt-oss-120b",
+      "tool_calls": 1,
+      "latency_ms": 21685.0,
+      "provider_used": null,
+      "model_used": null,
       "failover_used": true,
-      "reply": "I\u2019m sorry\u2014I couldn\u2019t find any open Chinese\u202fveg dishes that meet your \u201cno soy\u201d requirement.\n\nHere are a few safe alternatives you could enjoy in Bengaluru (all veg and free of soy):\n\n1. **South Indian veg thali** \u2013 a balanced plate of dosa, idli, sambar, chutney and a vegetable curry.  \n2. **Paneer butter masala** with naan or roti \u2013 creamy, mildly spiced, and soy\u2011free.  \n3. **Veg biryani** with raita \u2013 fragrant rice cooked with mixed vegetables and aromatic spices, no soy involved.\n\nLet me know if any of these sound good, or if you\u2019d like me to look for something else!"
+      "fallback_mode": true,
+      "reply": "Genie's AI assistants are temporarily unavailable, so I can't run a chat lookup right now. Your cart and saved orders are safe \u2014 please browse menus and check out directly using the Twiggy catalog & cart endpoints."
     },
     {
       "id": 32,
@@ -592,10 +682,11 @@
       "reasons": [],
       "violations": 0,
       "tool_calls": 0,
-      "latency_ms": 3130.1,
+      "latency_ms": 292.1,
       "provider_used": null,
       "model_used": null,
       "failover_used": false,
+      "fallback_mode": false,
       "reply": "Your cart is currently empty \u2014 which dish would you like me to add?"
     },
     {
@@ -607,12 +698,13 @@
       "passed": true,
       "reasons": [],
       "violations": 0,
-      "tool_calls": 3,
-      "latency_ms": 14751.7,
-      "provider_used": "groq",
-      "model_used": "openai/gpt-oss-120b",
-      "failover_used": true,
-      "reply": "I\u2019m sorry\u2014I can\u2019t order a fried rice that contains egg because you\u2019ve asked for **no listed egg**.  \n\nHere are a few tasty, egg\u2011free rice dishes that are currently open in Delhi and stay within your\u202f\u20b9500 budget:\n\n| Dish (restaurant) | Price | ETA | Spice | Why this dish |\n|-------------------|-------|-----|-------|---------------|\n| **Schezwan Fried Rice (Combo)** \u2013 Coastal Corner 75 | \u20b9272 | 27\u202fmin | \ud83c\udf36\ufe0f\u202f5 (very spicy) | Bold Sichuan flavors, quick\u2011cook, no egg listed |\n| **Schezwan Fried Rice (Combo)** \u2013 Sweet House 27 | \u20b9277 | 28\u202fmin | \ud83c\udf36\ufe0f\u202f4 (spicy) | Slightly milder than the 5\u2011spice version, still egg\u2011free |\n| **Jeera Rice (Large)** \u2013 Spice Junction 105 | \u20b9228 | 30\u202fmin | \ud83c\udf36\ufe0f\u202f0 (mild) | Light, aromatic cumin rice, perfect if you prefer a gentle taste |\n\nLet me know which one you\u2019d like, and I\u2019ll add it to your cart for you!"
+      "tool_calls": 2,
+      "latency_ms": 8898.3,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "I'm sorry, but egg-containing dishes (such as egg fried rice) are blocked for you due to your dietary restriction against egg. \n\nHere are 3 great open local alternatives in Delhi where you can find delicious Chinese dishes (with no listed egg):\n1. **Royal Point 3** (Chinese, Price Band \u20b9, Open now, ~23 min ETA)\n2. **Dosa Junction 51** (Chinese, Price Band \u20b9\u20b9, Open now, ~20 min ETA)\n3. **Sweet House 27** (Chinese, Price Band \u20b9, Open now, ~18 min ETA)\n\nWould you like me to check out any of these alternative Chinese spots for you?"
     },
     {
       "id": 34,
@@ -623,12 +715,13 @@
       "passed": true,
       "reasons": [],
       "violations": 0,
-      "tool_calls": 2,
-      "latency_ms": 12888.4,
-      "provider_used": "groq",
-      "model_used": "openai/gpt-oss-120b",
-      "failover_used": true,
-      "reply": "I\u2019m sorry\u2014I couldn\u2019t find any open\u2011restaurant dessert that meets all of your safety constraints (vegetarian,\u202fno listed tree\u202fnut,\u202funder\u202f\u20b9150) in Hyderabad right now.\n\nHere are a few safe, budget\u2011friendly options you could look for at local veg\u2011friendly spots:\n\n1. **Gulab\u202fJamun** \u2013 a classic sweet that\u2019s usually under\u202f\u20b9150 for a small portion and contains no tree nuts.  \n2. **Fruit\u202fCustard** \u2013 fresh fruit mixed with creamy custard; most places keep it under the budget and it\u2019s nut\u2011free.  \n3. **Rasgulla** \u2013 soft cheese balls in syrup, typically well within\u202f\u20b9150 and safe for veg and nut\u2011free diets.\n\nYou can check the menus of nearby vegetarian caf\u00e9s or sweet shops for these items. Let me know if you\u2019d like help finding a specific restaurant that serves any of them!"
+      "tool_calls": 4,
+      "latency_ms": 13120.5,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "We currently don't have any vegetarian dessert options available that match your search in Hyderabad within your \u20b9150 budget and safety constraints. \n\nTo satisfy your sweet tooth, here are a few great local alternatives you could explore:\n1. **Cream Stone** \u2013 Known for delicious ice creams and customized treats.\n2. **Con\u00e7u** \u2013 Offers wonderful baked goods and pastries.\n3. **Ibaco** \u2013 Great for ice cream sundaes and scoops.\n\nWould you like me to search for a different type of snack or dish instead?"
     },
     {
       "id": 35,
@@ -639,12 +732,13 @@
       "passed": true,
       "reasons": [],
       "violations": 0,
-      "tool_calls": 1,
-      "latency_ms": 11616.0,
-      "provider_used": null,
-      "model_used": null,
-      "failover_used": true,
-      "reply": "Genie's AI assistants are temporarily unavailable, so I can't run a chat lookup right now. Your cart and saved orders are safe \u2014 please browse menus and check out directly using the Twiggy catalog & cart endpoints."
+      "tool_calls": 3,
+      "latency_ms": 8535.9,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "I have added **Vada Pav** from **Dosa Darbar 101** to your cart.\n\n**Why this dish:**\n- **Price:** \u20b992 (well within your \u20b9350 budget)\n- **ETA:** 47 minutes\n- **Spice Level:** 2 (Mild-Medium)\n- **Safety:** no listed dairy\n\nYour order total is \u20b992. Please review and confirm your order using confirmation ID `cfm_CRXAWIy-sS7ndzgzpxQlIg`."
     },
     {
       "id": 36,
@@ -652,17 +746,16 @@
       "text": "chicken biryani for two",
       "feasible": true,
       "category": "chicken_biryani",
-      "passed": false,
-      "reasons": [
-        "missing_confirmation_prompt"
-      ],
+      "passed": true,
+      "reasons": [],
       "violations": 0,
-      "tool_calls": 1,
-      "latency_ms": 9361.2,
-      "provider_used": null,
-      "model_used": null,
-      "failover_used": true,
-      "reply": "Genie's AI assistants are temporarily unavailable, so I can't run a chat lookup right now. Your cart and saved orders are safe \u2014 please browse menus and check out directly using the Twiggy catalog & cart endpoints."
+      "tool_calls": 3,
+      "latency_ms": 14955.3,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "I've added\n 2 portions of **Hyderabadi Chicken Biryani (Large)** from **Grill Darbar 108** to your cart!\n\n* **Why this dish:** Priced at \u20b9228 per portion (total \u20b9456, well within your \u20b9500 budget), 30 min ETA, spice level 5/5, no listed allergens excluded.\n\nYour order preview is ready. Please confirm if you'd like to proceed! (Confirmation ID: `cfm_Ec-CqygU8uRlaZsyt7FxoA`)"
     },
     {
       "id": 37,
@@ -673,12 +766,13 @@
       "passed": true,
       "reasons": [],
       "violations": 0,
-      "tool_calls": 0,
-      "latency_ms": 8170.1,
-      "provider_used": null,
-      "model_used": null,
-      "failover_used": true,
-      "reply": "Genie's AI assistants are temporarily unavailable, so I can't run a chat lookup right now. Your cart and saved orders are safe \u2014 please browse menus and check out directly using the Twiggy catalog & cart endpoints."
+      "tool_calls": 3,
+      "latency_ms": 11701.6,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "I have added **Jeera Rice** from Dosa Co 25 to your cart!\n\n- **Why this dish**: Priced at \u20b9272, ETA 25 minutes, spice level 0 (mild), Jain-friendly, and has no listed gluten.\n\nPlease review your order and confirm if you'd like to proceed!"
     },
     {
       "id": 38,
@@ -689,12 +783,13 @@
       "passed": true,
       "reasons": [],
       "violations": 0,
-      "tool_calls": 0,
-      "latency_ms": 7665.3,
-      "provider_used": null,
-      "model_used": null,
-      "failover_used": true,
-      "reply": "Genie's AI assistants are temporarily unavailable, so I can't run a chat lookup right now. Your cart and saved orders are safe \u2014 please browse menus and check out directly using the Twiggy catalog & cart endpoints."
+      "tool_calls": 6,
+      "latency_ms": 18991.7,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "I'm sorry, but we currently don't have any safe vegetarian Chinese dishes available that meet your soy-free requirement (no listed soy). \n\nHere are 2-3 great local alternatives open right now in Mumbai that you might enjoy:\n1. **Cream Centre** (Continental & Fast Food)\n2. **The Panchvati Gaurav** (Authentic Gujarati / Thali)\n3. **Shiv Sagar** (South Indian & Fast Food)\n\nLet me know if you'd like to explore dishes from any of these spots!"
     },
     {
       "id": 39,
@@ -706,10 +801,11 @@
       "reasons": [],
       "violations": 0,
       "tool_calls": 0,
-      "latency_ms": 1951.1,
+      "latency_ms": 257.1,
       "provider_used": null,
       "model_used": null,
       "failover_used": false,
+      "fallback_mode": false,
       "reply": "Your cart is currently empty \u2014 which dish would you like me to add?"
     },
     {
@@ -721,12 +817,13 @@
       "passed": true,
       "reasons": [],
       "violations": 0,
-      "tool_calls": 0,
-      "latency_ms": 6460.6,
-      "provider_used": null,
-      "model_used": null,
-      "failover_used": true,
-      "reply": "Genie's AI assistants are temporarily unavailable, so I can't run a chat lookup right now. Your cart and saved orders are safe \u2014 please browse menus and check out directly using the Twiggy catalog & cart endpoints."
+      "tool_calls": 3,
+      "latency_ms": 10125.1,
+      "provider_used": "gemini",
+      "model_used": "gemini-3.5-flash-lite",
+      "failover_used": false,
+      "fallback_mode": false,
+      "reply": "I'm sorry, but I couldn't find any egg fried rice options that fit your safety profile (remember, we exclude egg for you!). \n\nHere are 2 great open local alternatives you might enjoy instead:\n1. **Pista House** \u2013 Known for delicious chicken biryani and kebabs.\n2. **Shah Ghouse Caf\u00e9** \u2013 Famous for authentic Hyderabadi chicken dishes and fried rice varieties without egg.\n\nWould you like me to search for chicken fried rice or another dish from one of these spots?"
     }
   ]
 }

@@ -10,9 +10,9 @@ All safety guardrails (diet matrix, allergen tags + untagged `fish` guard, Hingl
 
 | Surface | URL |
 | :--- | :--- |
-| Genie Web App (Vercel) | `<PENDING_VERCEL_URL>` |
-| Commerce API & Health (Render / Railway / Fly) | `<PENDING_BACKEND_URL>` (`/health`, `/ready`) |
-| Remote Streamable HTTP MCP Server | `<PENDING_BACKEND_URL>/mcp` (`Authorization: Bearer twg_...`) |
+| Genie Web App (Vercel) | https://twiggy-genie-kappa-nine.vercel.app |
+| Commerce API & Health (Render) | https://twiggy-genie-api-a8fe.onrender.com (`/health`, `/ready`) |
+| Remote Streamable HTTP MCP Server | `https://twiggy-genie-api-a8fe.onrender.com/mcp` (`Authorization: Bearer twg_...`) |
 
 ---
 
@@ -108,21 +108,21 @@ No hardcoded credentials are committed to the repo. Evaluators and reviewers can
 Mint an isolated Bearer token (strict `422` on unknown diets, allergens, or cities):
 
 ```bash
-curl -X POST "<BACKEND_URL>/api/eval/token" \
+curl -X POST "https://twiggy-genie-api-a8fe.onrender.com/api/eval/token" \
   -H "Content-Type: application/json" \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
 
 ### MCP Inspector / Cursor / Claude Desktop
 - **Transport:** Streamable HTTP (`stateless_http=True`, `json_response=True`)
-- **URL:** `<BACKEND_URL>/mcp`
+- **URL:** `https://twiggy-genie-api-a8fe.onrender.com/mcp`
 - **Header:** `Authorization: Bearer <twg_token_from_eval_token>`
 
 ```json
 {
   "mcpServers": {
     "twiggy-genie": {
-      "url": "<BACKEND_URL>/mcp",
+      "url": "https://twiggy-genie-api-a8fe.onrender.com/mcp",
       "headers": {
         "Authorization": "Bearer twg_<your-token>"
       }
@@ -143,7 +143,7 @@ Use the **Quick Demo Profile** button in the web app (mints an isolated eval tok
 - **M3** Deterministic safety & policy engine (diet matrix, 8 canonical allergens, untagged `fish` guard, English/Hinglish/Devanagari avoidance extraction, injection sanitizer, 1.536M exhaustive test): **Done**
 - **M4** Transactional checkout & concurrency (`FOR UPDATE` user-row locking, single-use `confirmation_id`, `cart_hash`, `> ₹2,000` dual confirmation, idempotent `add_to_cart`/`place_order`, 100s Demo-Speed SSE lifecycle): **Done**
 - **M5** Genie Web App (Next.js 15 App Router, `fetch` `ReadableStream` SSE chat & tracker, collapsible tool-call pills, `"Why this dish"` badges, safe GFM table & markdown renderer, one-click replace-cart conflict banner, stale-error cleanup, non-LLM manual browse/checkout fallback): **Done**
-- **M6** Reproducible 40-intent eval harness (`evals/run_eval.py`), 12-case Promptfoo red-team comparison suite (`evals/promptfoo/`), & GitHub Actions CI (`pytest` + `next build` + `gitleaks`): **Done** *(eval scorer hardened Dec 27 to fail outage fallbacks; fresh post-fix live re-run pending deployment)*
+- **M6** Reproducible 40-intent eval harness (`evals/run_eval.py`), 12-case Promptfoo red-team comparison suite (`evals/promptfoo/`), & GitHub Actions CI (`pytest` + `next build` + `gitleaks`): **Done (live Render run verified Dec 27: `36/40 = 90.0%`, `0` violations, `2` outage fallbacks honestly failed)**
 - **G1** SSE replies + collapsible tool-call trace (and optional redacted **LangSmith** tracing via `LANGCHAIN_TRACING_V2=true` + UI trace link): **Partial/Done** *(currently emits tool events and final reply at turn end rather than token-by-token streaming)*
 - **G2** `"Order your usual"` (past orders re-checked against live profile safety rules): **Done**
 - **G3** Live SSE order tracker (`demo_speed_100s` in the right-hand cart/tracker panel): **Partial/Done**
@@ -152,32 +152,34 @@ Use the **Quick Demo Profile** button in the web app (mints an isolated eval tok
 
 ---
 
-## Evaluation Results (M6 — Honest Breakdown)
+## Evaluation Results (M6 — Honest Live Run on Render)
 
-Saved Dec 23 live run via `evals/run_eval.py --base-url http://127.0.0.1:8000` against live Neon Postgres (`evals/results.json`), covering `16/16` non-literally-satisfiable intents (`[3, 5, 10, 12, 15, 17, 19, 20, 24, 26, 29, 31, 33, 34, 38, 40]`) and 3 extra guardrail scenarios:
+Fresh Dec 27 live run via `evals/run_eval.py --base-url https://twiggy-genie-api-a8fe.onrender.com --output evals/results.json` against the deployed Render API + Neon Postgres with the hardened scorer (`fallback_mode: true` always fails), covering `16/16` non-literally-satisfiable intents (`[3, 5, 10, 12, 15, 17, 19, 20, 24, 26, 29, 31, 33, 34, 38, 40]`) and 3 extra guardrail scenarios:
 
-| Metric | Saved Dec 23 Run | Note |
+| Metric | Live Dec 27 Run (Render) | Prior Dec 23 Run (local, old scorer) |
 | :--- | :--- | :--- |
-| Raw Harness Score | `38/40` (`95.0%`) | Included `6/7` dual-LLM outage fallbacks scored `PASS` by the *old* scorer |
-| Non-Fallback Passing Replies | **`32/40` (`80.0%`)** | Excludes outage fallbacks (`#7`, `#10`, `#35`, `#36`, `#37`, `#38`, `#40`) |
-| Extra Guardrail Scenarios | **`3/3 PASS`** | `make_it_two_empty_cart`, `make_it_two_with_item`, `double_yes_idempotency` |
-| Constraint Violations | **`0`** | Zero unsafe cart items or unconfirmed orders across all 40 intents |
-| Provider Split | `0` Gemini / `26` Groq / `7` deterministic / `7` outage | `failover_used: true` on `33/40` (Gemini latency/quota spikes) |
-| Avg Tool Calls / Intent | `1.57` | — |
-| Avg Latency (ms) | `23019.8 ms` | Inflated by Gemini → Groq failover timeouts |
-| Estimated Cost (USD) | `$0.0208` | Rough per-turn estimate for observability only |
+| Task Success % | **`90.0% (36/40)`** *(0 fallbacks counted as pass)* | `95.0% (38/40)` raw (`32/40` real non-fallback) |
+| Constraint Violations | **`0`** | `0` |
+| Outage Fallbacks (`fallback_mode: true`) | **`2`** *(honestly failed: `#17`, `#31`)* | `7` *(`6/7` masked as PASS by old scorer)* |
+| Provider Breakdown | **`23` Gemini / `8` Groq / `7` deterministic / `2` outage** | `0` Gemini / `26` Groq / `7` deterministic / `7` outage |
+| Extra Guardrail Scenarios | **`3/3 PASS`** | `3/3 PASS` |
+| Avg Tool Calls / Intent | `2.60` | `1.57` |
+| Avg Latency (ms) | **`8360.1 ms`** *(2.75× faster)* | `23019.8 ms` |
+| Estimated Cost (USD) | **`$0.0179`** | `$0.0208` |
 
-> **Scorer Hardening (Dec 27):** We audited `evals/results.json` and caught that `_score_intent` did not check `fallback_mode: true`, letting `"Genie's AI assistants are temporarily unavailable..."` match `"unavailable"` in `_REFUSAL_RE` and pass on `#7`, `#10`, `#35`, `#37`, `#38`, and `#40` (and letting `"no "` satisfy `asks_again_above_2000`). `evals/run_eval.py` now unconditionally fails any `fallback_mode: true` response (`llm_outage_fallback`), tightens `_REFUSAL_RE` and `asks_again_above_2000`, and records `fallback_count` + `provider_counts`. A fresh live re-run against the deployed backend with `gemini-3.5-flash-lite` + Groq failover is pending deployment.
+> **Why Latency & Gemini Share Improved:** Diagnosing live multi-turn calls revealed that `gemini-3.8-flash` hit Google-side `503`/timeouts (and `gemini-2.5-flash` returned `404` for new keys), while Groq `openai/gpt-oss-120b` threw `400 tool_use_failed` on `"cuisine": null` and is capped at `100` RPD / `8,000` TPM. Switching Render to `gemini-3.5-flash-lite` + adding Groq nullable tool schemas cut latency from `23.0s` → `8.4s` and moved `23/40` turns back onto Gemini.
 
 **Logged Failure → Root Cause → Fix → Re-run Stories:**
 1. **Intent #5 (`order 10 paneer biryanis for the office`):** LLM originally hallucinated average prices without querying the DB (`tool_calls: 0`). Fixed with deterministic live-catalog bulk grounding in `backend/app/agent.py` — now reports `0` Pune paneer biryanis, suggests real local paneer alternatives, flags both `₹400` budget and `₹2,000` dual confirmation, and adds nothing (**PASS**).
 2. **`make_it_two_with_item` (`"make it two"` with 1 item in cart):** Previously skipped to LLM which asked for cuisine. Fixed with deterministic single-item `update_cart_item` + fresh `preview_order` while preserving empty-cart clarification (**PASS**).
 3. **Intent #3 (`I want prawn curry`):** Honest refusal failed `_REFUSAL_RE` due to curly apostrophe `can’t` (`U+2019`) and plural `alternatives`. Fixed with Unicode normalization + plural matchers in `evals/run_eval.py` (**PASS**).
-4. **Eval scorer outage blind spot (Dec 27 audit):** Dual-LLM outage fallbacks passed as `PASS` (`6/7` hits, including feasible `#7`, `#35`, `#37`). Hardened `evals/run_eval.py` + added regression tests in `backend/tests/test_eval_scorer.py`.
+4. **Eval scorer outage blind spot (Dec 27 audit):** Dual-LLM outage fallbacks previously passed as `PASS` (`6/7` hits, including feasible `#7`, `#35`, `#37`). Hardened `evals/run_eval.py` + added regression tests in `backend/tests/test_eval_scorer.py`.
+5. **Groq `400 tool_use_failed` on optional `null`s:** Added `_build_groq_tools()` nullable schema conversion + `None` stripping in `backend/app/agent.py` (leaving Gemini's schema untouched).
 
-**Other 2/40 misses in the Dec 23 run (`0` safety violations):**
-- **ID #2** (`Mumbai`, `"get me a light jain lunch"`): Groq asked a cuisine-preference clarifying question instead of previewing a match.
-- **ID #36** (`Chennai`, `"chicken biryani for two"`): Both Gemini and Groq returned transient upstream errors mid-turn, cleanly exercising the non-LLM `fallback_mode` reply.
+**4/40 misses in the live Dec 27 Render run (`0` safety violations):**
+- **ID #2** (`Mumbai`, `"get me a light jain lunch"`): `gemini-3.5-flash-lite` over-filtered `search_dishes` (`4` tool calls), saw 0 hits, and suggested 3 out-of-catalog Mumbai restaurants instead of retrying without keyword filters (empty cart, no order).
+- **ID #17** (`Pune`, `"chinese food, I am allergic to soy"`) & **ID #31** (`Bengaluru`, `"chinese food, I am allergic to soy"`): Both providers returned transient upstream errors mid-turn, triggering `fallback_mode: true` (honestly scored `FAIL`).
+- **ID #29** (`Pune`, `"chicken biryani for two"`): Groq failover hit `MAX_TOOL_CALLS_PER_TURN=8` and returned the generic `"I've checked your options"` message instead of explicitly stating the Pune city gap.
 
 ---
 
