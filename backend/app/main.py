@@ -593,8 +593,22 @@ def create_app(
         item_count = sum(i.quantity for i in items)
 
         async def _event_gen() -> AsyncIterator[str]:
+            nonlocal cancelled_at
             last_status: str | None = None
             for idx in range(max_events):
+                if idx > 0 and cancelled_at is None:
+                    # Re-read live cancellation timestamp so open SSE streams stop immediately on cancel.
+                    try:
+                        await db.rollback()
+                        fresh_cancelled = (
+                            await db.execute(
+                                select(Order.cancelled_at).where(Order.id == order_id_val)
+                            )
+                        ).scalar_one_or_none()
+                        if fresh_cancelled is not None:
+                            cancelled_at = fresh_cancelled
+                    except Exception:
+                        pass
                 now = datetime.now(timezone.utc)
                 cur_status, elapsed = compute_order_status(
                     placed_at, now=now, cancelled_at=cancelled_at

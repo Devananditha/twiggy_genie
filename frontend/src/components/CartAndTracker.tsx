@@ -81,16 +81,35 @@ export function CartAndTracker({
       setLiveStatus(null);
       return;
     }
+    if (activeOrder.status === "CANCELLED" || activeOrder.status === "DELIVERED") {
+      setLiveStatus((prev) =>
+        prev && prev.order_id === activeOrder.order_id
+          ? { ...prev, status: activeOrder.status }
+          : null
+      );
+      return;
+    }
     const controller = new AbortController();
     streamOrderStatus({
       order_id: activeOrder.order_id,
       signal: controller.signal,
-      onStatus: (evt) => setLiveStatus(evt),
+      onStatus: (evt) =>
+        setLiveStatus((prev) => {
+          if (
+            prev &&
+            prev.order_id === evt.order_id &&
+            prev.status === "CANCELLED" &&
+            evt.status !== "CANCELLED"
+          ) {
+            return prev;
+          }
+          return evt;
+        }),
     }).catch(() => {
       // Ignore abort/network errors during unmount.
     });
     return () => controller.abort();
-  }, [isAuthenticated, activeOrder?.order_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isAuthenticated, activeOrder?.order_id, activeOrder?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleQty = async (dish_id: string, nextQty: number) => {
     setBusy(true);
@@ -181,7 +200,10 @@ export function CartAndTracker({
     }
   };
 
-  const currentStatus = liveStatus?.status || activeOrder?.status || null;
+  const currentStatus =
+    activeOrder?.status === "CANCELLED"
+      ? "CANCELLED"
+      : liveStatus?.status || activeOrder?.status || null;
   const canCancel = currentStatus === "PLACED" || currentStatus === "ACCEPTED";
   const isHighValue = Boolean(activePreview?.requires_high_value_confirmation);
 

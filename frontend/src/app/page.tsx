@@ -207,8 +207,9 @@ export default function HomePage() {
 
         <div className="grid gap-5 lg:grid-cols-12">
           <section className="lg:col-span-7">
-            {activeTab === "chat" ? (
+            <div className={activeTab === "chat" ? "block" : "hidden"}>
               <ChatPanel
+                key={profile?.user_id ?? "anon"}
                 isAuthenticated={Boolean(profile)}
                 sessionId={chatSessionId}
                 usualOrder={usualOrder}
@@ -217,15 +218,17 @@ export default function HomePage() {
                 onOrderUsual={handleOrderUsual}
                 onSwitchToManual={() => switchTab("manual")}
               />
-            ) : (
+            </div>
+            <div className={activeTab === "manual" ? "block" : "hidden"}>
               <ManualBrowse
+                key={profile?.user_id ?? "anon"}
                 isAuthenticated={Boolean(profile)}
                 cartError={cartError}
                 currentRestaurantName={cart?.restaurant?.name ?? null}
                 onCartError={setCartError}
                 onCartUpdated={refreshCart}
               />
-            )}
+            </div>
           </section>
 
           <aside className="lg:col-span-5">

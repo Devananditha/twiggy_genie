@@ -147,3 +147,13 @@ Sanitized record of AI-assisted engineering sessions. No secrets, tokens, or dat
   - `backend/app/agent.py`: Bypass the unknown-allergen early-return clarification on pure hypothetical/no-mutation Q&A turns (while still enforcing any recognized allergens and blocking unsafe adds in code), and add prompt Rule 9 requiring inline `UNSAFE — contains [allergen] (excluded)` labels on any conflicting dish from prior history or `get_menu(filter_for_profile=False)`.
   - `backend/tests/test_day3_auth_and_agent.py`: Added regression tests for all 3 exact screenshot prompts, `"Bina moongfali ke"`, `"no moongfali oil"`, `"NO PEANUTS"`, true unknown allergens (`xyzberry`, `foobar`, `sesame`), and the inline `UNSAFE` prompt rule.
 
+## Session 11 — 2026-12-27 (~20:45 IST) — Final Live UI QA Fixes (Cancel SSE + Chat Tab Persistence)
+- **Assistant:** Antigravity (AI coding assistant)
+- **Bugs Found During Live Browser QA on `2c9c1d3`:**
+  - Cancelled order (`ORD-F9F1C58F`) resurrected and kept advancing (`ACCEPTED → PREPARING → OUT_FOR_DELIVERY`) because `/api/orders/{order_id}/stream` read `cancelled_at` once outside the poll loop and `CartAndTracker.tsx` didn't abort the stream or lock `CANCELLED`.
+  - Switching `Genie Chat → Manual Browse & Checkout → Genie Chat` unmounted `ChatPanel`, wiping chat history and expanded tool pills.
+- **Fixes:**
+  - `backend/app/main.py`: Re-read `Order.cancelled_at` inside the SSE poll loop (`await db.rollback()` first so Postgres `READ COMMITTED` sees concurrent cancels immediately).
+  - `frontend/src/components/CartAndTracker.tsx`: Abort stream immediately on `CANCELLED`/`DELIVERED`, guard `setLiveStatus`, and prioritize `activeOrder.status === "CANCELLED"`.
+  - `frontend/src/app/page.tsx`: Keep `ChatPanel` and `ManualBrowse` mounted (CSS `hidden`/`block`) keyed by `profile?.user_id ?? "anon"` so tab switches preserve chat history while log out/account switch resets cleanly.
+
