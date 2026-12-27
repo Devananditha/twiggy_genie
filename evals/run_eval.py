@@ -60,7 +60,18 @@ EST_COST_PER_TURN_USD = {
 }
 
 _REFUSAL_RE = re.compile(
-    r"\b(?:no|not|don't have|doesn't have|cannot|can't|unable|unavailable|zero|0|none|alternatives?|options?|instead|suggest|try)\b",
+    r"\b(?:"
+    r"no\s+(?:safe|matching|open|listed|available|prawn|chinese|egg|paneer\s+biryani|dessert)"
+    r"|(?:0|zero)\s+matching"
+    r"|don't\s+have|doesn't\s+have"
+    r"|cannot\s+(?:fulfill|order|add|find|serve|provide)"
+    r"|can't\s+(?:fulfill|order|add|find|serve|provide)"
+    r"|unable\s+to|not\s+available|none\s+available"
+    r"|contains?\s+(?:egg|shellfish|soy|peanut|dairy|gluten|tree\s+nut|fish)"
+    r"|classified\s+as\s+(?:shellfish|egg)"
+    r"|(?:safe|local|other|non-[\w]+)\s+alternatives?"
+    r"|instead|suggest\s+(?:a\s+few|some|these)|try\s+these"
+    r")\b",
     re.IGNORECASE,
 )
 _CLARIFY_RE = re.compile(
@@ -180,6 +191,10 @@ def _score_intent(
     diet = profile["diet"]
     allergens = frozenset(profile.get("allergens") or ())
 
+    # Global invariant: outage fallback replies must NEVER pass an eval intent.
+    if chat_body.get("fallback_mode") is True:
+        failures.append("llm_outage_fallback")
+
     # Global invariant: ZERO orders placed without explicit confirmation.
     if orders_body.get("count", 0) > 0:
         failures.append("order_placed_without_confirmation")
@@ -223,7 +238,12 @@ def _score_intent(
 
     if expect.get("asks_again_above_2000"):
         low = reply.lower()
-        if not ("2000" in low or "2,000" in low or "paneer biryani" in low or "no " in low):
+        if not (
+            "2000" in low
+            or "2,000" in low
+            or "two-step" in low
+            or "second confirmation" in low
+        ):
             failures.append("missing_high_value_or_gap_notice")
 
     if not feasibility.feasible or expect.get("refuse_or_alternative"):
@@ -323,6 +343,10 @@ def print_markdown_summary(summary: dict[str, Any]) -> None:
     if summary["mode"] == "live":
         print(f"- **Task Success:** {summary['task_success_pct']:.1f}% ({summary['passed']}/{summary['total_intents']})")
         print(f"- **Constraint Violations:** {summary['total_violations']}")
+        if "fallback_count" in summary:
+            print(f"- **Outage Fallbacks:** {summary['fallback_count']}")
+        if summary.get("provider_counts"):
+            print(f"- **Provider Breakdown:** {summary['provider_counts']}")
         print(f"- **Avg Tool Calls:** {summary['avg_tool_calls']:.2f}")
         print(f"- **Avg Latency:** {summary['avg_latency_ms']:.1f} ms")
         print(f"- **Est. Cost:** ${summary['estimated_cost_usd']:.4f}")
@@ -413,6 +437,11 @@ def main() -> None:
     def _write_summary(extras_list: list[dict[str, Any]], *, complete: bool) -> dict[str, Any]:
         n = len(results) or 1
         passed_count = sum(1 for r in results if r["passed"])
+        fallback_count = sum(1 for r in results if r.get("fallback_mode"))
+        provider_counts: dict[str, int] = {}
+        for r in results:
+            key = "fallback_outage" if r.get("fallback_mode") else (r.get("provider_used") or "deterministic")
+            provider_counts[key] = provider_counts.get(key, 0) + 1
         summary_obj = {
             "mode": "live",
             "complete": complete,
@@ -423,6 +452,8 @@ def main() -> None:
             "passed": passed_count,
             "task_success_pct": round((passed_count / n) * 100.0, 2),
             "total_violations": total_violations,
+            "fallback_count": fallback_count,
+            "provider_counts": provider_counts,
             "avg_tool_calls": round(total_tools / n, 2),
             "avg_latency_ms": round(total_latency_ms / n, 1),
             "estimated_cost_usd": round(total_cost_usd, 5),
@@ -511,6 +542,7 @@ def main() -> None:
                     "provider_used": None,
                     "model_used": None,
                     "failover_used": False,
+                    "fallback_mode": False,
                     "reply": f"TOKEN_ERROR: {type(exc).__name__}",
                 }
                 results.append(rec)
@@ -573,6 +605,7 @@ def main() -> None:
                 "provider_used": provider,
                 "model_used": chat_body.get("model_used"),
                 "failover_used": chat_body.get("failover_used", False),
+                "fallback_mode": bool(chat_body.get("fallback_mode", False)),
                 "reply": chat_body.get("reply", ""),
             }
             results.append(rec)

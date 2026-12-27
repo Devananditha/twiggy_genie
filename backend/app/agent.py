@@ -183,10 +183,11 @@ Rules:
 5. Always mention a short "Why this dish" summary (price, ETA, spice, {safety_note}).
 6. Never claim a dish exists, invent restaurant names, or quote prices without first calling search_dishes or search_restaurants. For bulk orders (> budget or > ₹2,000), explicitly state both the budget and ₹2,000 dual-confirmation gates.
 7. For clear, feasible requests (e.g., "spicy veg under 300 in 30 min", "light jain lunch", "chicken biryani for two"), ACT directly: call search_dishes (or search_restaurants), add the best safe open match via add_to_cart, call preview_order, and ask for confirmation — do NOT ask redundant cuisine/preference clarifying questions when a safe match is already found. Only ask clarifying questions for genuinely underspecified ("something nice"), ambiguous ("Spice House 7"), or unsafe requests.
+8. Do NOT pass diet labels like "veg", "vegetarian", "jain", "eggetarian", or "nonveg" as the query argument in search_dishes — diet and allergens are already filtered automatically in backend code.
 """
 
 _DIET_TIGHTEN_RE = re.compile(
-    r"\b(?:i\s+am|i'm|im|make\s+it|keep\s+it|only|strictly)\s+(jain|veg|vegetarian|eggetarian)\b|\b(jain)\s+food\b",
+    r"\b(?:i\s+am|i'm|im|make\s+it|keep\s+it|only|strictly)\s+(jain|veg|vegetarian|shakahari|eggetarian)\b|\b(jain)\s+food\b",
     re.IGNORECASE,
 )
 _BUDGET_TIGHTEN_RE = re.compile(
@@ -389,6 +390,41 @@ class GeminiProvider:
             raise LLMProviderError(str(exc), status_code=_extract_status_code(exc) or 503) from exc
 
 
+def _build_groq_tools(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Convert tool schemas for Groq so optional params accept explicit JSON nulls."""
+    out: list[dict[str, Any]] = []
+    for t in tools:
+        params = t.get("parameters") or {}
+        required = set(params.get("required") or ())
+        orig_props = params.get("properties") or {}
+        new_props: dict[str, Any] = {}
+        for name, spec in orig_props.items():
+            copied = dict(spec)
+            if name not in required:
+                raw_type = copied.get("type")
+                if isinstance(raw_type, str):
+                    copied["type"] = [raw_type, "null"]
+                elif isinstance(raw_type, list) and "null" not in raw_type:
+                    copied["type"] = [*raw_type, "null"]
+                if isinstance(copied.get("enum"), list) and None not in copied["enum"]:
+                    copied["enum"] = [*copied["enum"], None]
+            new_props[name] = copied
+        out.append(
+            {
+                "type": "function",
+                "function": {
+                    "name": t["name"],
+                    "description": t["description"],
+                    "parameters": {
+                        **params,
+                        "properties": new_props,
+                    },
+                },
+            }
+        )
+    return out
+
+
 class GroqProvider:
     name = "groq"
 
@@ -426,17 +462,7 @@ class GroqProvider:
                         ),
                     }
                 )
-        groq_tools = [
-            {
-                "type": "function",
-                "function": {
-                    "name": t["name"],
-                    "description": t["description"],
-                    "parameters": t["parameters"],
-                },
-            }
-            for t in tools
-        ]
+        groq_tools = _build_groq_tools(tools)
         try:
             resp = await asyncio.wait_for(
                 client.chat.completions.create(
@@ -457,7 +483,12 @@ class GroqProvider:
         calls: list[ToolCallSpec] = []
         for tc in choice.tool_calls or []:
             try:
-                parsed_args = json.loads(tc.function.arguments or "{}")
+                raw_parsed = json.loads(tc.function.arguments or "{}")
+                parsed_args = (
+                    {k: v for k, v in raw_parsed.items() if v is not None}
+                    if isinstance(raw_parsed, dict)
+                    else {}
+                )
             except json.JSONDecodeError:
                 parsed_args = {}
             calls.append(ToolCallSpec(name=tc.function.name, args=parsed_args))

@@ -135,6 +135,31 @@ def test_place_order_excluded_from_llm_tool_schemas() -> None:
     assert len(names) == 9
 
 
+def test_groq_tool_schemas_allow_null_for_optional_params_without_mutating_base() -> None:
+    from app.agent import _build_groq_tools, _SYSTEM_PROMPT_TEMPLATE
+
+    groq_tools = _build_groq_tools(LLM_TOOL_SCHEMAS)
+    sd_groq = next(t for t in groq_tools if t["function"]["name"] == "search_dishes")
+    assert sd_groq["function"]["parameters"]["properties"]["cuisine"]["type"] == [
+        "string",
+        "null",
+    ]
+    assert sd_groq["function"]["parameters"]["properties"]["max_price"]["type"] == [
+        "integer",
+        "null",
+    ]
+    assert None in sd_groq["function"]["parameters"]["properties"]["sort_by"]["enum"]
+
+    # Required params remain non-nullable; base Gemini schema is untouched.
+    gm_groq = next(t for t in groq_tools if t["function"]["name"] == "get_menu")
+    assert gm_groq["function"]["parameters"]["properties"]["restaurant_id"]["type"] == "string"
+    sd_base = next(t for t in LLM_TOOL_SCHEMAS if t["name"] == "search_dishes")
+    assert sd_base["parameters"]["properties"]["cuisine"]["type"] == "string"
+
+    # Prompt instructs model not to pass diet labels into query.
+    assert 'Do NOT pass diet labels' in _SYSTEM_PROMPT_TEMPLATE
+
+
 async def test_auth_signup_login_ratelimit_logout_revocation() -> None:
     store = _build_store()
     app = _make_app(store, login_limit=2)

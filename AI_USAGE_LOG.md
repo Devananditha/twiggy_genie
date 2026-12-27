@@ -86,3 +86,24 @@ Sanitized record of AI-assisted engineering sessions. No secrets, tokens, or dat
   - **Full 40-intent live eval (`evals/run_eval.py --base-url http://127.0.0.1:8000`):** **95.0% (`38/40`) PASS**, **`0` constraint violations**, `16/16` non-literal intents passed, **3/3 extra scenarios PASS** (`make_it_two_empty_cart`, `make_it_two_with_item`, `double_yes_idempotency`), avg tool calls `1.57`, avg latency `23019.8 ms`, est. cost `$0.0208`.
   - Updated `README.md` with real live metrics and the 3 logged failure → fix → re-run stories.
 
+## Session 6b — 2026-12-24 (~00:00 IST) — Tracing, UI Polish & Promptfoo Suite (`3f9a17d`, `834ba5e`, `3edb04a`)
+- **Commits recorded on `main`:**
+  - `3f9a17d`: Added optional redacted **LangSmith tracing** (`LANGCHAIN_TRACING_V2`, disabled by default with zero overhead) across `backend/app/config.py`, `backend/app/agent.py`, `backend/app/schemas.py`, `backend/tests/test_langsmith_tracing.py`, and UI `View Trace` link in `frontend/src/components/ChatPanel.tsx`.
+  - `834ba5e`: Cleared stale cart errors on empty/tab switches, added one-click replace-cart conflict banner in `frontend/src/components/ManualBrowse.tsx`, and added safe React JSX GFM pipe-table rendering in `frontend/src/components/SafeMessage.tsx`.
+  - `3edb04a`: Added 12-case **Promptfoo** red-team & Gemini-vs-Groq comparison matrix in `evals/promptfoo/` (env vars only, `maxRetries: 0`, pacing guards, no hardcoded secrets).
+
+## Session 7 — 2026-12-27 (~14:25 IST) — Pre-Deployment Audit, Eval Scorer Hardening & Deploy Scaffolding
+- **Assistant:** Antigravity (AI coding assistant)
+- **Checks (no secrets logged):**
+  - Verified both API keys and models live: `GEMINI_API_KEY` valid (`50` models; `gemini-3.8-flash` returned HTTP `503`/timeout while `gemini-3.5-flash-lite` responded in `0.97s` with valid tool call and `gemini-3-flash-preview` in `3.99s`; `gemini-2.5-flash` returned `404`). `GROQ_API_KEY` valid (`openai/gpt-oss-120b` responded in `0.50s`).
+  - Verified Neon Postgres TCP reachability for both pooler (`DATABASE_URL`) and direct (`ALEMBIC_DATABASE_URL`) hosts.
+  - Audited `evals/results.json` and caught that `6/7` dual-LLM outage fallback replies (`#7`, `#10`, `#35`, `#37`, `#38`, `#40`) were counted `PASS` by the old scorer (`0/40` Gemini, `26` Groq, `7` deterministic, `7` outage fallback; `32/40` real non-fallback passes, `0` violations).
+- **Changes:**
+  - Hardened `evals/run_eval.py`: fail unconditionally on `fallback_mode: true` (`llm_outage_fallback`), tighten `_REFUSAL_RE` and `asks_again_above_2000`, record `fallback_mode`, `fallback_count`, and `provider_counts`.
+  - Added scorer regression tests in `backend/tests/test_eval_scorer.py`.
+  - Added env-driven `MCP_ISSUER_URL` in `backend/app/config.py`, `backend/app/mcp_server.py`, and `.env.example` (defaulting to `http://localhost:8000`).
+  - Added `shakahari` to `_DIET_TIGHTEN_RE` in `backend/app/agent.py` to match `policy.DIET_ALIASES`.
+  - Added deployment scaffolding: `.python-version` (`3.11`), `.dockerignore`, `backend/Dockerfile` (preserving `/app/data` layout), and `render.yaml` (`PRIMARY_LLM_MODEL=gemini-3.5-flash-lite`, `LLM_TIMEOUT_SECONDS=15`, zero secrets).
+  - Diagnosed model failures via live multi-turn tests & docs: `gemini-3.8-flash`/`3.7-flash`/`3.5-flash` hit Google-side HTTP `503`/timeouts; `gemini-2.5-flash` returned `404` (restricted for new keys); `gemini-3-flash-preview` returned `404` on SDK default `v1` (preview lives on `v1beta`); Groq `openai/gpt-oss-120b` showed `100` RPD / `8,000` TPM limits and threw `400 tool_use_failed` on `"cuisine": null`. Fixed in `backend/app/agent.py` via `_build_groq_tools` (nullable optional params + `None` stripping for Groq only) and a system-prompt rule preventing diet labels (`veg`/`jain`) inside `search_dishes.query`.
+  - Updated `README.md` (honest eval breakdown, Test Logins section, deploy guide, Session 6b/7 feature sync).
+

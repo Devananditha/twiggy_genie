@@ -249,8 +249,9 @@ def build_mcp_server(
 ) -> tuple[MCPServer, Starlette]:
     """Create the Bearer-authenticated stateless Streamable HTTP MCP server."""
     verifier = TwiggyTokenVerifier(resolver=token_resolver)
+    issuer_url = (settings.mcp_issuer_url or "").strip() or "http://localhost:8000"
     auth_settings = AuthSettings(
-        issuer_url="http://localhost:8000",
+        issuer_url=issuer_url,
         resource_server_url=None,
     )
     get_session = session_provider or default_session_provider

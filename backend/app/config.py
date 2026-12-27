@@ -30,6 +30,7 @@ class Settings(BaseSettings):
 
     allowed_hosts: str = "localhost,127.0.0.1,localhost:8000,127.0.0.1:8000,testserver"
     allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    mcp_issuer_url: str = ""
 
     token_prefix: str = "twg_"
     token_ttl_days: int = 30
