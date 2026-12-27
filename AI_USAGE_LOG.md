@@ -130,4 +130,9 @@ Sanitized record of AI-assisted engineering sessions. No secrets, tokens, or dat
   - `frontend/src/components/ChatPanel.tsx`: Added IST time-of-day meal-slot starter chips (`Morning`, `Lunch`, `Evening Snacks`, `Dinner & Late Night`, hydration-safe via `useEffect`).
   - `backend/tests/test_day3_auth_and_agent.py`: Added tests for `_clean_dish_query`, `tools=[]` cap-summary enforcement, and live `on_tool` callback firing.
 - **Verification:** `pytest -v` → **`40 passed, 1 skipped in 12.15s`**; `frontend` `npm run build` → clean (`/` `14.2 kB`, First Load JS `117 kB`).
+- **Live Post-Deploy Verification (`360f2fb`):**
+  - Vercel auto-deployed `360f2fb`; Render deploy triggered (`dep-dcohsr0ae00c73eu1730`, live in 40s); CI `52119308323` passed.
+  - Incremental `/api/chat/stream` verified live on Render (`+4.52s search_dishes` → `+7.58s add_to_cart` → `+9.85s preview_order` → `+12.26s final`, `7.74s` spread; Mumbai `"light jain lunch"` added *Rava Upma (Combo)* from *Desi Kitchen 74*).
+  - Vercel UI re-verified in browser: `SUGGESTED FOR EVENING SNACKS • IST` + 3 starter chips, `0` console/hydration errors, `0` failed requests.
+  - Fresh hardened 40-intent live eval (`evals/results.json`): **`38/40 (95.0%)`**, **`38/38` non-outage passes**, **`0` violations**, `{'gemini': 26, 'deterministic': 7, 'groq': 5, 'fallback_outage': 2}` (`#20`, `#33` honestly failed), avg tool calls `2.45`, avg latency **`7661.1 ms`**, est. cost `$0.0170`, `3/3` extra scenarios PASS.
 
