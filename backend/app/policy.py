@@ -517,6 +517,37 @@ _BENIGN_NON_ALLERGEN_TERMS = frozenset(
     }
 )
 
+# Common Indian/Jain food-preference terms (not DB allergen tags) so "bina pyaaz"
+# never hijacks a turn into an unknown-allergen clarification loop.
+_KNOWN_NON_ALLERGEN_PREFERENCES = frozenset(
+    {
+        "pyaaz",
+        "pyaz",
+        "onion",
+        "onions",
+        "lahsun",
+        "lehsun",
+        "lasan",
+        "garlic",
+        "ginger",
+        "adrak",
+        "coriander",
+        "dhaniya",
+        "cilantro",
+        "प्याज",
+        "लहसुन",
+        "अदरक",
+        "धनिया",
+    }
+)
+
+# Strict alias-only noun-noun pattern for "peanut allergy", "severe peanut allergy",
+# "dairy aur peanut allergy", "tree nut intolerance" (never creates unknown_terms).
+_ALLERGEN_NOUN_PHRASE_RE = re.compile(
+    r"((?:[A-Za-z\u0900-\u097F]+(?:\s*(?:,|&|and|aur)\s*|\s+)){1,4})(?:allerg(?:y|ies)|intolerance)\b",
+    flags=re.IGNORECASE,
+)
+
 
 def extract_avoidance_constraints(text: str) -> AvoidanceExtraction:
     """Extract allergens ONLY from explicit avoidance/allergy clauses.
@@ -584,8 +615,12 @@ def extract_avoidance_constraints(text: str) -> AvoidanceExtraction:
             if matched_sub:
                 continue
 
-            # Check if phrase is pure benign filler or meta/question grammar (never an allergen).
-            if all(w.lower() in _BENIGN_NON_ALLERGEN_TERMS for w in words):
+            # Check if phrase is pure benign filler, known non-allergen preference, or meta grammar.
+            if all(
+                w.lower() in _BENIGN_NON_ALLERGEN_TERMS
+                or w.lower() in _KNOWN_NON_ALLERGEN_PREFERENCES
+                for w in words
+            ):
                 continue
             if len(words) > 3 or any(w.lower() in _NON_FOOD_META_WORDS for w in words):
                 continue
@@ -594,6 +629,25 @@ def extract_avoidance_constraints(text: str) -> AvoidanceExtraction:
             if term_norm not in seen_unknown:
                 seen_unknown.add(term_norm)
                 unknown_terms.append(phrase)
+
+    # Strict alias-only scan for "<allergen> allergy" / "<allergen> intolerance"
+    # (catches "Mere active profile mein peanut allergy hai" without false unknown_terms).
+    for match in _ALLERGEN_NOUN_PHRASE_RE.finditer(scrubbed):
+        raw_pre = match.group(1)
+        for piece in _ITEM_SPLIT_RE.split(raw_pre.replace(",", " ")):
+            toks = [t.strip(" \"'()[]{}:") for t in piece.split() if t.strip(" \"'()[]{}:")]
+            if not toks:
+                continue
+            # Check trailing 2-word and 1-word slices strictly against known aliases.
+            for n in (2, 1):
+                if len(toks) >= n:
+                    cand_key = _norm_key(" ".join(toks[-n:]))
+                    if cand_key in ALLERGEN_ALIASES:
+                        for canon in ALLERGEN_ALIASES[cand_key]:
+                            if canon not in seen_allergens:
+                                seen_allergens.add(canon)
+                                found_allergens.append(canon)
+                        break
 
     return AvoidanceExtraction(
         allergens=tuple(found_allergens),

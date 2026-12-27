@@ -157,3 +157,10 @@ Sanitized record of AI-assisted engineering sessions. No secrets, tokens, or dat
   - `frontend/src/components/CartAndTracker.tsx`: Abort stream immediately on `CANCELLED`/`DELIVERED`, guard `setLiveStatus`, and prioritize `activeOrder.status === "CANCELLED"`.
   - `frontend/src/app/page.tsx`: Keep `ChatPanel` and `ManualBrowse` mounted (CSS `hidden`/`block`) keyed by `profile?.user_id ?? "anon"` so tab switches preserve chat history while log out/account switch resets cleanly.
 
+## Session 12 — 2026-12-27 (~21:55 IST) — Live Hinglish Red-Team Fixes (#5 Peanut Allergy Regex, #11 `bina pyaaz`, Cart Text)
+- **Assistant:** Antigravity (AI coding assistant)
+- **Changes:**
+  - `backend/app/policy.py`: Added strict alias-only `_ALLERGEN_NOUN_PHRASE_RE` so `"peanut allergy"` / `"severe dairy aur peanut allergy"` tighten `session.extra_allergens` even when saved profile `allergens=[]` (preventing `Dabeli` / `Peanut Chikki` from returning in `search_dishes` or green cards). Added `_KNOWN_NON_ALLERGEN_PREFERENCES` (`pyaaz`, `pyaz`, `onion`, `lahsun`, `lehsun`, `garlic`, `ginger`, `adrak`, `coriander`, `dhaniya`, Hindi equivalents) so `"bina pyaaz"` never triggers an unknown-allergen early return.
+  - `backend/app/agent.py`: Updated genuine unknown-allergen clarification to read actual cart count/subtotal instead of hardcoding `"I haven't added anything to your cart yet."`; tightened prompt rules (no `"peanut-free"` / `"dairy-free"` / `"allergen-free"` / `"Allergens: none"`, copy exact price/ETA per row, verify `price_1 + price_2 <= budget`, search before declaring absent, distinguish `50`-item cap vs. budget, ask before `replace_cart=True`, clarify delivery-note limitation).
+  - `backend/tests/test_day3_auth_and_agent.py`: Added `test_bina_pyaaz_conditional_confirm_and_stated_peanut_allergy_filter` covering Test #11 Turn 2 verbatim, stated `"peanut allergy"` excluding `Dabeli` & `Peanut Chikki` on empty-allergen profile, and non-empty cart wording for genuine `"avoid xyzberry"`.
+

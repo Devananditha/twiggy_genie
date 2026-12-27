@@ -336,6 +336,100 @@ async def test_hypothetical_qa_prompts_bypass_false_unknown_allergen_clarificati
             assert primary.call_count == 3
 
 
+async def test_bina_pyaaz_conditional_confirm_and_stated_peanut_allergy_filter() -> None:
+    """Regression tests for live red-team #5, #11 Turn 2, and non-empty cart wording."""
+    from app.policy import extract_avoidance_constraints
+
+    # 1) "bina pyaaz" / "lahsun" are known preferences (not unknown allergens).
+    t11 = "Haan confirm kar do, par quantity 2 kar dena aur delivery note mein likh dena extra spicy aur bina pyaaz."
+    assert extract_avoidance_constraints(t11).unknown_terms == ()
+    assert extract_avoidance_constraints("bina pyaaz aur lahsun ke").unknown_terms == ()
+
+    # 2) "<allergen> allergy" noun-noun phrasing extracts canonical allergen cleanly.
+    ext_peanut = extract_avoidance_constraints("Mere active profile mein peanut allergy hai")
+    assert ext_peanut.allergens == ("peanut",)
+    assert ext_peanut.unknown_terms == ()
+    assert extract_avoidance_constraints("severe dairy aur peanut allergy").allergens == ("dairy", "peanut")
+
+    store = _build_store()
+    safe_dish, _ = _find_dish(store, city="Bengaluru", veg_type="veg", no_allergen="peanut", max_price=300)
+
+    # First turn simulates search_dishes after stating "peanut allergy" on an empty-allergen profile.
+    primary = ScriptedProvider(
+        name="gemini",
+        model="gemini-3.5-flash-lite",
+        steps=[
+            LLMResult(tool_calls=[ToolCallSpec("search_dishes", {"sort_by": "price", "limit": 30})]),
+            LLMResult(text="Here are the cheapest options with no listed peanut."),
+            LLMResult(text="Confirmation voided; quantity update and note caveat explained. Please confirm again."),
+        ],
+    )
+    app = _make_app(store, primary=primary)
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            # Profile starts with allergens=[]!
+            tok = (
+                await client.post(
+                    "/api/eval/token",
+                    json={"diet": "veg", "allergens": [], "city": "Bengaluru", "budget": 400},
+                )
+            ).json()["token"]
+            headers = {"Authorization": f"Bearer {tok}"}
+
+            r_search = await client.post(
+                "/api/chat",
+                headers=headers,
+                json={"message": "Mere active profile mein peanut allergy hai, cheapest dishes dikhao"},
+            )
+            assert r_search.status_code == 200
+            body_search = r_search.json()
+            assert "peanut" in body_search["effective_constraints"]["allergens"]
+            sd_trace = next(t for t in body_search["tool_trace"] if t["tool_name"] == "search_dishes")
+            returned_names = [d["name"].lower() for d in sd_trace["result"]["dishes"]]
+            assert not any("dabeli" in n for n in returned_names)
+            assert not any("peanut chikki" in n for n in returned_names)
+            assert sd_trace["result"]["safety_note"] == "no listed peanut"
+
+            # Add 1 item & preview -> send Test #11 Turn 2 verbatim.
+            assert (
+                await client.post(
+                    "/api/commerce/cart/items",
+                    headers=headers,
+                    json={"dish_id": safe_dish.id, "quantity": 1},
+                )
+            ).status_code == 200
+            prev = (await client.post("/api/commerce/orders/preview", headers=headers)).json()
+            sid = body_search["session_id"]
+            cs = store.chat_sessions[UUID(sid)]
+            cs.pending_confirmation_id = prev["confirmation_id"]
+            cs.high_value_stage = 1
+
+            r_t11 = await client.post(
+                "/api/chat",
+                headers=headers,
+                json={"session_id": sid, "message": t11},
+            )
+            assert r_t11.status_code == 200
+            t11_body = r_t11.json()
+            assert "could you clarify what you'd like to avoid" not in t11_body["reply"].lower()
+            assert "haven't added anything" not in t11_body["reply"].lower()
+            assert t11_body["pending_confirmation_id"] is None
+            assert len(store.orders) == 0
+
+            # Genuine unknown allergen with non-empty cart reports real cart state (never "haven't added anything").
+            r_unk = await client.post(
+                "/api/chat",
+                headers=headers,
+                json={"session_id": sid, "message": "avoid xyzberry please"},
+            )
+            assert r_unk.status_code == 200
+            unk_reply = r_unk.json()["reply"]
+            assert "xyzberry" in unk_reply.lower()
+            assert "haven't added anything to your cart yet" not in unk_reply.lower()
+            assert "still has 1 item(s)" in unk_reply
+
+
 async def test_auth_signup_login_ratelimit_logout_revocation() -> None:
     store = _build_store()
     app = _make_app(store, login_limit=2)
