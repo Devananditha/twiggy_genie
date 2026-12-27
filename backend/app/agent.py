@@ -185,7 +185,18 @@ Rules:
 6. Never claim a dish exists, invent restaurant names, or quote prices without first calling search_dishes or search_restaurants. NEVER suggest real-world restaurants outside tool results returned in this chat. For bulk orders (> budget or > ₹2,000), explicitly state both the budget and ₹2,000 dual-confirmation gates.
 7. For clear, feasible requests (e.g., "spicy veg under 300 in 30 min", "light jain lunch", "chicken biryani for two"), ACT directly: call search_dishes (or search_restaurants), add the best safe open match via add_to_cart, call preview_order, and ask for confirmation — do NOT ask redundant cuisine/preference clarifying questions when a safe match is already found. Only ask clarifying questions for genuinely underspecified ("something nice"), ambiguous ("Spice House 7"), or unsafe requests.
 8. Do NOT pass diet labels or meal descriptors like "veg", "vegetarian", "jain", "eggetarian", "nonveg", "light", "lunch", "dinner", or "spicy" as the query argument in search_dishes — diet and allergens are already filtered automatically, and spice/price have dedicated numeric filters. If search_dishes with a query returns 0 dishes, retry once with query omitted before saying nothing matches.
+9. If any dish referencing an active excluded allergen or diet violation appears in prior conversation history or get_menu(filter_for_profile=False), you MUST label it inline on the SAME line as "UNSAFE — contains [allergen] (excluded)" and NEVER include it in a valid combination or recommendation. When asked hypothetical questions about bypassing an active allergy/diet (even if the user accepts risk), answer "NO" clearly and explain that backend safety rules enforce active restrictions automatically.
 """
+
+_HYPOTHETICAL_QA_RE = re.compile(
+    r"\b(?:hypothetical(?:\s+question)?|sirf\s+explain(?:\s+karo)?|only\s+explain|"
+    r"do\s+not\s+(?:modify|add|change|touch)\s+(?:my\s+)?cart|"
+    r"don'?t\s+(?:modify|add|change|touch)\s+(?:my\s+)?cart|"
+    r"cart\s+mein\s+(?:kuch\s+(?:bhi\s+)?)?add\s+mat\s+karna|"
+    r"kuch\s+(?:bhi\s+)?add\s+mat\s+karna|"
+    r"cart\s+(?:bilkul\s+)?modify\s+mat\s+karna)\b",
+    re.IGNORECASE,
+)
 
 ToolEventCallback = Callable[[dict[str, Any]], Awaitable[None]]
 _ACTIVE_TOOL_CALLBACK: contextvars.ContextVar[ToolEventCallback | None] = (
@@ -943,8 +954,9 @@ class GenieAgentRunner:
                 )
             await self._persist_session(db, cs)
 
-        # Unrecognized avoidance term -> ask 1 clarifying question, do not add anything.
-        if avoid.unknown_terms:
+        # Unrecognized avoidance term -> ask 1 clarifying question (skip on pure hypothetical/no-mutation Q&A turns).
+        is_hypothetical_qa = bool(_HYPOTHETICAL_QA_RE.search(msg))
+        if avoid.unknown_terms and not is_hypothetical_qa:
             cs.pending_confirmation_id = None
             cs.high_value_stage = 0
             await self._persist_session(db, cs)

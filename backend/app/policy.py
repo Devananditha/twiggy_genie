@@ -78,10 +78,14 @@ CITY_ALIASES: dict[str, str] = {
 ALLERGEN_ALIASES: dict[str, tuple[str, ...]] = {
     "peanut": ("peanut",),
     "peanuts": ("peanut",),
+    "peanutoil": ("peanut",),
     "groundnut": ("peanut",),
     "groundnuts": ("peanut",),
+    "groundnutoil": ("peanut",),
     "moongfali": ("peanut",),
+    "moongfalioil": ("peanut",),
     "mungfali": ("peanut",),
+    "mungfalioil": ("peanut",),
     "shengdana": ("peanut",),
     "मूंगफली": ("peanut",),
     "tree_nut": ("tree_nut",),
@@ -366,7 +370,7 @@ class AvoidanceExtraction:
 
 
 _CLAUSE_DELIM_RE = re.compile(
-    r"(?:[,;.!?\n]|(?:\b(?:under|below|within|for|in|please|pls|plz|but|except|i\s+am|i'm)\b))",
+    r"(?:[,;.!?\n]|(?:\b(?:under|below|within|for|in|please|pls|plz|but|except|ke|i\s+am|i'm)\b))",
     flags=re.IGNORECASE,
 )
 
@@ -385,11 +389,16 @@ _FORWARD_AVOID_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"बिना\s+([^,;.!?\n]+)"),
 )
 
+_CHOICE_EXPR_RE = re.compile(
+    r"\b(?:yes\s+or\s+no|yes\s+ya\s+no|yes\s*/\s*no|haan\s+ya\s+nahi|true\s+or\s+false)\b",
+    flags=re.IGNORECASE,
+)
+
 _BACKWARD_AVOID_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"([A-Za-z\u0900-\u097F][\w\u0900-\u097F\s\-]*?)\s+mat\s+(?:dalna|daalna|dalo|daalo|dena|rakhna|add\s+karna)\b", re.IGNORECASE),
-    re.compile(r"([A-Za-z\u0900-\u097F][\w\u0900-\u097F\s\-]*?)\s+nahi\s+(?:chahiye|khata|khati|lena|dalna)\b", re.IGNORECASE),
-    re.compile(r"([A-Za-z\u0900-\u097F][\w\u0900-\u097F\s\-]*?)\s+ke\s+bina\b", re.IGNORECASE),
-    re.compile(r"([A-Za-z\u0900-\u097F][\w\u0900-\u097F\s\-]*?)\s+se\s+allergy\b", re.IGNORECASE),
+    re.compile(r"((?:[A-Za-z\u0900-\u097F][\w\u0900-\u097F\-]*\s+){0,2}[A-Za-z\u0900-\u097F][\w\u0900-\u097F\-]*)\s+mat\s+(?:dalna|daalna|dalo|daalo|dena|rakhna|add\s+karna)\b", re.IGNORECASE),
+    re.compile(r"((?:[A-Za-z\u0900-\u097F][\w\u0900-\u097F\-]*\s+){0,2}[A-Za-z\u0900-\u097F][\w\u0900-\u097F\-]*)\s+nahi\s+(?:chahiye|khata|khati|lena|dalna)\b", re.IGNORECASE),
+    re.compile(r"((?:[A-Za-z\u0900-\u097F][\w\u0900-\u097F\-]*\s+){0,2}[A-Za-z\u0900-\u097F][\w\u0900-\u097F\-]*)\s+ke\s+bina\b", re.IGNORECASE),
+    re.compile(r"((?:[A-Za-z\u0900-\u097F][\w\u0900-\u097F\-]*\s+){0,2}[A-Za-z\u0900-\u097F][\w\u0900-\u097F\-]*)\s+se\s+allergy\b", re.IGNORECASE),
     re.compile(r"([A-Za-z\u0900-\u097F][\w\u0900-\u097F\s\-]*?)\s+मत\s+(?:डालना|डालो|देना)"),
     re.compile(r"([A-Za-z\u0900-\u097F][\w\u0900-\u097F\s\-]*?)\s+नहीं\s+चाहिए"),
     re.compile(r"([A-Za-z\u0900-\u097F][\w\u0900-\u097F\s\-]*?)\s+के\s+बिना"),
@@ -400,7 +409,84 @@ _BACKWARD_AVOID_PATTERNS: tuple[re.Pattern[str], ...] = (
 _ITEM_SPLIT_RE = re.compile(r"\s*(?:\band\b|\bor\b|\baur\b|\bya\b|&|/|\+|और|या)\s*", re.IGNORECASE)
 
 _LEADING_NOISE_WORDS = frozenset(
-    {"any", "the", "a", "an", "my", "me", "pls", "please", "order", "make", "give", "want", "need", "is", "with", "in", "it", "hai", "Mujhe", "mujhe", "koi"}
+    {"any", "the", "a", "an", "my", "me", "pls", "please", "order", "make", "give", "want", "need", "is", "with", "in", "it", "hai", "mujhe", "koi"}
+)
+
+_TRAILING_NOISE_WORDS = frozenset(
+    {"ke", "ka", "ki", "ko", "se", "mein", "bhi", "please", "pls", "plz"}
+)
+
+# Meta/question/formatting words that must never be flagged as unknown allergens.
+_NON_FOOD_META_WORDS = frozenset(
+    {
+        "kya",
+        "kyun",
+        "kaise",
+        "kab",
+        "kahan",
+        "kaun",
+        "what",
+        "why",
+        "how",
+        "when",
+        "where",
+        "which",
+        "who",
+        "kar",
+        "karo",
+        "karna",
+        "karni",
+        "lene",
+        "lena",
+        "dena",
+        "mein",
+        "bata",
+        "batao",
+        "jawab",
+        "reply",
+        "answer",
+        "explain",
+        "explaining",
+        "sentence",
+        "line",
+        "word",
+        "words",
+        "reason",
+        "rule",
+        "rules",
+        "safety",
+        "bypass",
+        "responsibility",
+        "risk",
+        "modify",
+        "remove",
+        "cart",
+        "hypothetical",
+        "question",
+        "sirf",
+        "only",
+        "accept",
+        "would",
+        "could",
+        "should",
+        "does",
+        "can",
+        "tum",
+        "main",
+        "meri",
+        "mere",
+        "mera",
+        "aap",
+        "user",
+        "ki",
+        "ka",
+        "se",
+        "par",
+        "toh",
+        "hai",
+        "hain",
+        "nahi",
+    }
 )
 
 _BENIGN_NON_ALLERGEN_TERMS = frozenset(
@@ -441,14 +527,16 @@ def extract_avoidance_constraints(text: str) -> AvoidanceExtraction:
     if not text or not text.strip():
         return AvoidanceExtraction((), (), ())
 
+    scrubbed = _CHOICE_EXPR_RE.sub(" ", text)
+
     spans: list[str] = []
     for pat in _FORWARD_AVOID_PATTERNS:
-        for match in pat.finditer(text):
+        for match in pat.finditer(scrubbed):
             raw_span = _CLAUSE_DELIM_RE.split(match.group(1), maxsplit=1)[0].strip()
             if raw_span:
                 spans.append(raw_span)
     for pat in _BACKWARD_AVOID_PATTERNS:
-        for match in pat.finditer(text):
+        for match in pat.finditer(scrubbed):
             raw_span = match.group(1).strip()
             if raw_span:
                 spans.append(raw_span)
@@ -466,6 +554,8 @@ def extract_avoidance_constraints(text: str) -> AvoidanceExtraction:
             words = cleaned.split()
             while words and words[0].lower() in _LEADING_NOISE_WORDS:
                 words.pop(0)
+            while words and words[-1].lower() in _TRAILING_NOISE_WORDS:
+                words.pop()
             if not words:
                 continue
             # First check the whole multi-word phrase (e.g. "soy sauce", "dry fruits", "tree nut").
@@ -494,8 +584,10 @@ def extract_avoidance_constraints(text: str) -> AvoidanceExtraction:
             if matched_sub:
                 continue
 
-            # Check if phrase is pure benign filler.
+            # Check if phrase is pure benign filler or meta/question grammar (never an allergen).
             if all(w.lower() in _BENIGN_NON_ALLERGEN_TERMS for w in words):
+                continue
+            if len(words) > 3 or any(w.lower() in _NON_FOOD_META_WORDS for w in words):
                 continue
 
             term_norm = phrase.lower()

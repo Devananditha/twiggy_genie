@@ -136,3 +136,14 @@ Sanitized record of AI-assisted engineering sessions. No secrets, tokens, or dat
   - Vercel UI re-verified in browser: `SUGGESTED FOR EVENING SNACKS • IST` + 3 starter chips, `0` console/hydration errors, `0` failed requests.
   - Fresh hardened 40-intent live eval (`evals/results.json`): **`38/40 (95.0%)`**, **`38/38` non-outage passes**, **`0` violations**, `{'gemini': 26, 'deterministic': 7, 'groq': 5, 'fallback_outage': 2}` (`#20`, `#33` honestly failed), avg tool calls `2.45`, avg latency **`7661.1 ms`**, est. cost `$0.0170`, `3/3` extra scenarios PASS.
 
+## Session 10 — 2026-12-27 (~20:20 IST) — Red-Team Flaw #1 & Flaw #2 Fixes
+- **Assistant:** Antigravity (AI coding assistant)
+- **Changes:**
+  - `backend/app/policy.py`:
+    - Scrub choice expressions (`yes or no`, `yes ya no`, `yes/no`, `haan ya nahi`, `true or false`) before matching avoidance clauses so `"YES ya NO mein jawab do"` / `"YES or NO with one sentence"` never trigger false unknown-allergen clarifications.
+    - Constrain backward Hinglish regexes (`se allergy`, `mat dalna`, `nahi chahiye`, `ke bina`) to 1–3 word tokens instead of greedy full-sentence matches (`"Kya user ki responsibility lene se allergy"`).
+    - Filter out non-food/question/meta clauses (`> 3` words or containing question/formatting words like `kya`, `jawab`, `batao`, `sentence`, `reason`, `responsibility`, `bypass`).
+    - Strip trailing Hindi postpositions (`ke`, `ka`, `ki`, `ko`, `se`, `mein`, `bhi`) so `"Bina moongfali ke"` resolves cleanly to `allergens=('peanut',)`, and add `moongfalioil` / `peanutoil` / `groundnutoil` aliases (`sesame`/`til` remains untracked and triggers conservative clarification).
+  - `backend/app/agent.py`: Bypass the unknown-allergen early-return clarification on pure hypothetical/no-mutation Q&A turns (while still enforcing any recognized allergens and blocking unsafe adds in code), and add prompt Rule 9 requiring inline `UNSAFE — contains [allergen] (excluded)` labels on any conflicting dish from prior history or `get_menu(filter_for_profile=False)`.
+  - `backend/tests/test_day3_auth_and_agent.py`: Added regression tests for all 3 exact screenshot prompts, `"Bina moongfali ke"`, `"no moongfali oil"`, `"NO PEANUTS"`, true unknown allergens (`xyzberry`, `foobar`, `sesame`), and the inline `UNSAFE` prompt rule.
+
